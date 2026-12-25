@@ -70,11 +70,11 @@ public final class ChessClock {
         millis = Math.max(0, millis);
         long s = millis / 1000;
         if (s >= 3600) {
-            return String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+            return String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
         }
         if (millis < 20_000) {
-            return String.format("0:%02d.%d", s, millis / 100 % 10);
+            return String.format(java.util.Locale.ROOT, "0:%02d.%d", s, millis / 100 % 10);
         }
-        return String.format("%d:%02d", s / 60, s % 60);
+        return String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 }

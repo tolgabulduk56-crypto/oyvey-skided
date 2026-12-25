@@ -61,8 +61,9 @@ public final class Settings {
     public boolean directLink = true;
     public int hostPort = 27960;
 
-    // Chess.com
+    // Chess.com and imported games
     public String chessComUser = "";
+    public String importName = "";
 
     /** Repairs values from edited or older files, where unknown names become null. */
     void validate() {
@@ -80,6 +81,7 @@ public final class Settings {
         enginePath = enginePath == null ? "" : enginePath;
         server = server == null ? "" : server;
         chessComUser = chessComUser == null ? "" : chessComUser;
+        importName = importName == null ? "" : importName;
         animationMillis = clamp(animationMillis, 0, 600);
         lighting = clamp(lighting, 0, 1);
         volume = clamp(volume, 0, 1);

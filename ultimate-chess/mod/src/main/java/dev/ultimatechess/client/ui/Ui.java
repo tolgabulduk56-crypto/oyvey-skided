@@ -374,6 +374,13 @@ public final class Ui {
         return new Id(label, Math.round(r.x()), Math.round(r.y()), layer);
     }
 
+    /** Shows a text at the pointer without the usual delay, for values of a graph. */
+    public void readout(String text) {
+        tooltip = text;
+        tooltipId = "readout";
+        tooltipSince = -1;
+    }
+
     public void tooltip(Rect r, String text) {
         if (text != null && hover(r)) {
             Object id = id(text, r);

@@ -69,6 +69,8 @@ public final class PuzzleProfile {
     private final Map<String, ThemeStat> themes = new LinkedHashMap<>();
     private final List<Long> dailySolved = new ArrayList<>();
     private final List<OwnPuzzle> own = new ArrayList<>();
+    private final Map<String, Integer> drills = new LinkedHashMap<>();
+    private final Map<String, Integer> openings = new LinkedHashMap<>();
 
     public Glicko2.Rating rating() {
         return rating;
@@ -152,6 +154,30 @@ public final class PuzzleProfile {
             n++;
         }
         return n;
+    }
+
+    // ------------------------------------------------------------ training
+
+    /** Fewest moves needed for a finished drill, or 0 when it was not solved yet. */
+    public int drillBest(String id) {
+        return drills.getOrDefault(id, 0);
+    }
+
+    public void recordDrill(String id, int moves) {
+        drills.merge(id, moves, Math::min);
+    }
+
+    public int drillsSolved() {
+        return drills.size();
+    }
+
+    /** How often an opening was played through without a mistake. */
+    public int openingRuns(String name) {
+        return openings.getOrDefault(name, 0);
+    }
+
+    public void recordOpening(String name) {
+        openings.merge(name, 1, Integer::sum);
     }
 
     // --------------------------------------------------------- own mistakes

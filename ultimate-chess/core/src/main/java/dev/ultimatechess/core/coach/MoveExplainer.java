@@ -114,7 +114,7 @@ public final class MoveExplainer {
     private static String numbers(MoveReview r, CoachLevel level) {
         return switch (level) {
             case ADVANCED -> " The evaluation drops from " + r.best().format() + " to " + r.played().format() + ".";
-            case EXPERT -> String.format(" [%s \u2192 %s, win chance %.0f%% \u2192 %.0f%%]", r.best().format(), r.played().format(),
+            case EXPERT -> String.format(java.util.Locale.ROOT, " [%s \u2192 %s, win chance %.0f%% \u2192 %.0f%%]", r.best().format(), r.played().format(),
                     r.winBest() * 100, r.winPlayed() * 100);
             default -> "";
         };

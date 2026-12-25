@@ -5,6 +5,9 @@ import dev.ultimatechess.client.gfx.Align;
 import dev.ultimatechess.client.gfx.Canvas;
 import dev.ultimatechess.client.gfx.Colors;
 import dev.ultimatechess.client.gfx.TextStyle;
+import dev.ultimatechess.client.ui.pages.LibraryPage;
+import java.nio.file.Path;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -94,6 +97,12 @@ public final class ChessScreen extends UiScreen {
         if (ui.button(close, wide ? "Back to game" : "", "log-out", Ui.Kind.GHOST)) {
             onClose();
         }
+    }
+
+    @Override
+    public void onFilesDrop(List<Path> files) {
+        LibraryPage.importFiles(files);
+        show(Section.LIBRARY);
     }
 
     @Override

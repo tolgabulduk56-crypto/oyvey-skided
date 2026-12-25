@@ -98,9 +98,9 @@ class PuzzleTest {
     void generatorCreatesUniqueSolutions(@TempDir Path dir) throws Exception {
         Puzzle p;
         try (EngineService s = new EngineService("generator test", () -> new EngineService.Settings(null, dir, true, 2, 32))) {
-            p = s.submit(e -> PuzzleGenerator.generate(e, new Random(11), 8, () -> false)).future().get(60, TimeUnit.SECONDS);
+            p = s.submit(e -> PuzzleGenerator.generate(e, new Random(11), 40, () -> false)).future().get(60, TimeUnit.SECONDS);
         }
-        assertNotNull(p, "eight games between weak bots always contain a tactic");
+        assertNotNull(p, "forty games between weak bots always contain a tactic");
         System.out.println(p);
         PuzzleAttempt a = new PuzzleAttempt(p);
         while (!a.isSolved()) {

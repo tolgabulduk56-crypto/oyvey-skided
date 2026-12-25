@@ -33,6 +33,15 @@ public final class ChampionsPage extends Page {
     private int time;
     private final Ui.Scroll scroll = new Ui.Scroll();
     private int[] record = new int[3];
+    private String fen;
+
+    /** Position for the next game, or null for the normal start. */
+    public void from(String position) {
+        fen = position == null || position.equals(Position.START_FEN) ? null : position;
+        if (fen != null) {
+            color = Position.fromFen(fen).sideToMove() == Position.WHITE ? 0 : 2;
+        }
+    }
 
     @Override
     public void opened() {
@@ -62,7 +71,14 @@ public final class ChampionsPage extends Page {
     public void render(Ui ui, Rect area) {
         Canvas c = ui.c;
         WorldBoard target = Chess.boards().target();
-        ui.title(area, "Play Against Champions", target != null ? "Choose an opponent for the " + target.kind().title.toLowerCase(java.util.Locale.ROOT) + "." : Champion.DISCLAIMER);
+        if (fen != null) {
+            Rect chip = new Rect(area.right() - 300, area.y() + 2, 300, 34);
+            c.label("The game starts from your position.", chip.x(), chip.y(), 206, 34, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
+            if (ui.button(chip.right(84), "Reset", "x", Ui.Kind.NORMAL)) {
+                fen = null;
+            }
+        }
+        ui.title(area.before(320), "Play Against Champions", target != null ? "Choose an opponent for the " + target.kind().title.toLowerCase(java.util.Locale.ROOT) + "." : Champion.DISCLAIMER);
         Rect body = area.below(66);
         Rect list = body.left(Math.min(520, body.w() * 0.5f));
         Champion[] all = Champion.values();
@@ -151,7 +167,8 @@ public final class ChampionsPage extends Page {
     private void start(WorldBoard target) {
         int side = color == 1 ? (Math.random() < 0.5 ? Position.WHITE : Position.BLACK) : color == 0 ? Position.WHITE : Position.BLACK;
         TimeControl control = time == 0 ? TimeControl.UNLIMITED : TimeControl.PRESETS.get(time - 1);
-        ChampionSession s = new ChampionSession(champion, difficulty, side, control, null);
+        ChampionSession s = new ChampionSession(champion, difficulty, side, control, fen);
+        fen = null;
         Chess.boards().attachToTarget(s);
         Chess.sessions().start(s);
         if (target != null) {

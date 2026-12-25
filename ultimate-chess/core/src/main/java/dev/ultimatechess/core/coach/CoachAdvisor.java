@@ -75,13 +75,13 @@ public final class CoachAdvisor {
             return "Review a game and I will start learning how you play.";
         }
         double accuracy = now.stream().mapToDouble(CoachProfile.Entry::accuracy).average().orElse(0);
-        StringBuilder sb = new StringBuilder(String.format("Your average accuracy over the last %s is %.1f%%.",
+        StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT, "Your average accuracy over the last %s is %.1f%%.",
                 now.size() == 1 ? "game" : now.size() + " games", accuracy));
         List<CoachProfile.Entry> earlier = recent(profile, RECENT, RECENT);
         if (earlier.size() >= 4) {
             double before = earlier.stream().mapToDouble(CoachProfile.Entry::accuracy).average().orElse(0);
             double diff = accuracy - before;
-            sb.append(Math.abs(diff) < 1 ? " That is stable compared with before." : String.format(" That is %.1f points %s than before.", Math.abs(diff), diff > 0 ? "better" : "worse"));
+            sb.append(Math.abs(diff) < 1 ? " That is stable compared with before." : String.format(java.util.Locale.ROOT, " That is %.1f points %s than before.", Math.abs(diff), diff > 0 ? "better" : "worse"));
         }
         List<Advice> advice = advice(profile);
         if (!advice.isEmpty()) {
@@ -124,7 +124,7 @@ public final class CoachAdvisor {
     /** Results against rating bands of 200 points; unrated opponents are left out. */
     public static List<Group> ratingBands(CoachProfile profile) {
         List<Group> bands = group(profile.games().stream().filter(e -> e.opponentRating() > 0).toList(),
-                e -> String.format("%d-%d", e.opponentRating() / 200 * 200, e.opponentRating() / 200 * 200 + 199));
+                e -> String.format(java.util.Locale.ROOT, "%d-%d", e.opponentRating() / 200 * 200, e.opponentRating() / 200 * 200 + 199));
         bands.sort((a, b) -> Integer.parseInt(a.name().split("-")[0]) - Integer.parseInt(b.name().split("-")[0]));
         return bands;
     }

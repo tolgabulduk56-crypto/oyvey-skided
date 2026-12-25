@@ -49,7 +49,7 @@ public record Score(int centipawns, boolean mate, int mateIn, boolean winning) {
         if (mate) {
             return mateIn == 0 ? "#" : (winning ? "M" : "-M") + mateIn;
         }
-        return String.format("%s%d.%02d", centipawns > 0 ? "+" : centipawns < 0 ? "-" : "",
+        return String.format(java.util.Locale.ROOT, "%s%d.%02d", centipawns > 0 ? "+" : centipawns < 0 ? "-" : "",
                 Math.abs(centipawns) / 100, Math.abs(centipawns) % 100);
     }
 

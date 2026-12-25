@@ -311,7 +311,7 @@ public final class Pgn {
             needNumber = false;
             if (ply.clockMillis() >= 0) {
                 long s = ply.clockMillis() / 1000;
-                tokens.add(String.format("{[%%clk %d:%02d:%02d.%d]}", s / 3600, s / 60 % 60, s % 60, ply.clockMillis() / 100 % 10));
+                tokens.add(String.format(java.util.Locale.ROOT, "{[%%clk %d:%02d:%02d.%d]}", s / 3600, s / 60 % 60, s % 60, ply.clockMillis() / 100 % 10));
                 needNumber = true;
             }
             if (!white) {

@@ -38,6 +38,7 @@ public final class GameLibrary {
     private final Path file;
     private final Path reports;
     private final Map<String, GameRecord> games = new LinkedHashMap<>();
+    private int revision;
 
     public GameLibrary(Path directory) throws IOException {
         this.file = directory.resolve("games.jsonl");
@@ -86,11 +87,13 @@ public final class GameLibrary {
     /** Adds a game or replaces the one with the same id. */
     public synchronized void save(GameRecord game) throws IOException {
         games.put(game.id(), game);
+        revision++;
         append(new Line(game, null));
     }
 
     public synchronized void delete(String id) throws IOException {
         if (games.remove(id) != null) {
+            revision++;
             append(new Line(null, id));
             Files.deleteIfExists(reportFile(id));
         }
@@ -102,6 +105,11 @@ public final class GameLibrary {
 
     public synchronized int size() {
         return games.size();
+    }
+
+    /** Changes whenever a game was added, changed or deleted. */
+    public synchronized int revision() {
+        return revision;
     }
 
     /** Matching games, newest first. */

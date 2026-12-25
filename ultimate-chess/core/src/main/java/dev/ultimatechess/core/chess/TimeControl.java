@@ -48,7 +48,7 @@ public record TimeControl(int baseSeconds, int incrementSeconds) {
             return "Unlimited";
         }
         String base = baseSeconds % 60 == 0 ? String.valueOf(baseSeconds / 60)
-                : String.format("%d:%02d", baseSeconds / 60, baseSeconds % 60);
+                : String.format(java.util.Locale.ROOT, "%d:%02d", baseSeconds / 60, baseSeconds % 60);
         return base + "+" + incrementSeconds;
     }
 

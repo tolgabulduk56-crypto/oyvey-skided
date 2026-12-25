@@ -33,16 +33,18 @@ public final class PuzzleGenerator {
     public static Puzzle generate(ChessEngine engine, Random random, int maxGames, BooleanSupplier cancelled) {
         for (int g = 0; g < maxGames; g++) {
             Champion[] all = Champion.values();
-            BotPlayer white = new BotPlayer(all[random.nextInt(all.length)], Difficulty.CASUAL, random);
+            BotPlayer white = new BotPlayer(all[random.nextInt(all.length)], Difficulty.ROOKIE, random);
             BotPlayer black = new BotPlayer(all[random.nextInt(all.length)], Difficulty.ROOKIE, random);
-            ChessGame game = new ChessGame();
-            double lastWin = 0.5;
-            while (!game.isOver() && game.size() < 110) {
+            // Positions from real games are full of tension, so mistakes happen soon after them.
+            PuzzleCollection collection = PuzzleCollection.get();
+            ChessGame game = collection.size() == 0 ? new ChessGame() : new ChessGame(collection.at(random.nextInt(collection.size())).fen());
+            double lastWin = 1;
+            while (!game.isOver() && game.size() < 40) {
                 if (cancelled.getAsBoolean()) {
                     return null;
                 }
                 game.play((game.sideToMove() == Position.WHITE ? white : black).choose(game, -1, engine).move());
-                if (game.isOver() || game.size() < 12) {
+                if (game.isOver() || game.size() < 3) {
                     continue;
                 }
                 SearchResult quick = engine.search(SearchRequest.of(game, 9, 0, 2), null);
