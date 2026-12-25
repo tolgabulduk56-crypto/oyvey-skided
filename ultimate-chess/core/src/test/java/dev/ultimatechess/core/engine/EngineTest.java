@@ -76,6 +76,26 @@ class EngineTest {
     }
 
     @Test
+    void closingWhileAJobFinishesIsQuiet() throws Exception {
+        java.util.List<Throwable> problems = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> problems.add(e));
+        try {
+            for (int i = 0; i < 200; i++) {
+                EngineService s = service(false);
+                s.submit(e -> 1).future().get(5, TimeUnit.SECONDS);
+                s.close();
+                assertTrue(s.submit(e -> 1).future().isCompletedExceptionally());
+                s.reset();
+            }
+            Thread.sleep(100);
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(old);
+        }
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
     void staticExchange() {
         Position p = Position.fromFen("1k1r3q/1ppn3p/p4b2/4p3/8/P2N2P1/1PP1R1BP/2K1Q3 w - - 0 1");
         assertEquals(-220, See.evaluate(p, p.parseUci("d3e5")));

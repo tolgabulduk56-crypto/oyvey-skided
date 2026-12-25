@@ -1,8 +1,10 @@
 package dev.ultimatechess.client.game;
 
 import dev.ultimatechess.client.Chess;
+import dev.ultimatechess.client.ui.Section;
 import dev.ultimatechess.client.ui.Theme;
 import dev.ultimatechess.client.ui.Toasts;
+import dev.ultimatechess.client.ui.pages.ReviewPage;
 import dev.ultimatechess.core.analysis.GameAnalyzer;
 import dev.ultimatechess.core.analysis.GameReport;
 import dev.ultimatechess.core.chess.ChessGame;
@@ -13,6 +15,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Stores games, analyses them in the background and passes the results on to the coach. */
@@ -93,9 +96,10 @@ public final class Reviews {
                 Chess.saveCoach();
                 Chess.savePuzzles();
             }
-            Toasts.show("scan-search", "Game Review ready", String.format(java.util.Locale.ROOT, "Your accuracy against %s: %.1f %%", r.opponent(), report.side(r.playerSide()).accuracy()), Theme.ACCENT);
-        } else {
-            Toasts.show("scan-search", "Game Review ready", r.white() + " – " + r.black(), Theme.ACCENT);
+        }
+        if (!((ReviewPage) Section.REVIEW.page()).isShowing(id)) {
+            Toasts.show("scan-search", "Game Review ready", r.playerSide() < 0 ? r.white() + " – " + r.black()
+                    : String.format(Locale.ROOT, "Your accuracy against %s: %.1f %%", r.opponent(), report.side(r.playerSide()).accuracy()), Theme.ACCENT);
         }
     }
 

@@ -46,7 +46,7 @@ class ChessServerTest {
     @BeforeEach
     void start() throws IOException {
         // trustProxy lets the test give every client its own address
-        ServerConfig config = new ServerConfig("Test", "127.0.0.1", 0, dir, false, false, 50, 50, 0);
+        ServerConfig config = new ServerConfig("Test", "127.0.0.1", 0, dir, false, false, 50, 50, 0, "");
         server = new ChessServer(config, new FileStorage(dir), TRUSTING);
         server.start();
     }
@@ -244,12 +244,17 @@ class ChessServerTest {
         Client b = login("Bob");
         a.send(new ClientMessage.JoinRoom(room));
         a.await(ServerMessage.Room.class);
-        BoardInfo board = new BoardInfo("0011aabb", "Mallory", "wood", 10, 64, -3, 90, 2, "", null, null, null, -1);
+        BoardInfo board = new BoardInfo("0011aabb", "Mallory", "wood", 10, 64, -3, 90, 2, "", null, null, null, -1, null);
         a.send(new ClientMessage.PutBoard(board));
         assertEquals("Alice", a.await(ServerMessage.Board.class).board().owner(), "the owner cannot be forged");
         b.send(new ClientMessage.JoinRoom(room));
         assertEquals(1, b.await(ServerMessage.Room.class).boards().size());
         b.send(new ClientMessage.RemoveBoard("0011aabb"));
+        BoardInfo.Demo demo = new BoardInfo.Demo("Alice", "Tal AI", null, "e2e4 e7e5", "White to move");
+        b.send(new ClientMessage.ShowDemo("0011aabb", demo));
+        a.send(new ClientMessage.ShowDemo("0011aabb", new BoardInfo.Demo("Alice", "x", null, "<script>", "")));
+        a.send(new ClientMessage.ShowDemo("0011aabb", demo));
+        assertEquals("Tal AI", b.await(ServerMessage.Board.class).board().demo().black(), "only the owner shows valid games");
         a.send(new ClientMessage.Sit("0011aabb", 0));
         b.await(ServerMessage.Board.class, m -> "Alice".equals(m.board().seats()[0]));
         b.send(new ClientMessage.Sit("0011aabb", 0));
@@ -269,6 +274,44 @@ class ChessServerTest {
         assertEquals("d2d4", c.await(ServerMessage.Moved.class).uci());
         a.connection.close();
         c.await(ServerMessage.BoardRemoved.class);
+        // The owner returns with the board, and the game is still on it.
+        Client again = login("Alice");
+        assertEquals("d2d4", again.await(ServerMessage.Game.class).game().moves());
+        again.send(new ClientMessage.JoinRoom(room));
+        again.send(new ClientMessage.PutBoard(board));
+        BoardInfo back = c.await(ServerMessage.Board.class).board();
+        assertEquals(ga.game().id(), back.game());
+        assertArrayEquals(new String[]{"Alice", "Bob"}, back.seats());
+        assertNull(back.demo());
+    }
+
+    @Test
+    void loginProofIsBoundToThisServer() throws Exception {
+        assertEquals("chess.example.com", Protocol.host("Chess.Example.com:443"));
+        assertEquals("[::1]", Protocol.host("[::1]:27960"));
+        CompletableFuture<String> seen = new CompletableFuture<>();
+        ServerConfig config = new ServerConfig("Bound", "127.0.0.1", 0, dir.resolve("bound"), true, false, 50, 50, 0, "localhost");
+        try (ChessServer bound = new ChessServer(config, new FileStorage(dir.resolve("bound")), (name, id) -> {
+            seen.complete(id);
+            return TRUSTING.verify(name, id);
+        })) {
+            bound.start();
+            Client wrong = new Client();
+            clients.add(wrong);
+            wrong.connection.connect(URI.create("ws://127.0.0.1:" + bound.port()));
+            assertEquals("host", wrong.await(ServerMessage.Problem.class).code());
+            Client right = new Client();
+            clients.add(right);
+            right.connection.connect(URI.create("ws://localhost:" + bound.port()));
+            right.open.get(5, TimeUnit.SECONDS);
+            right.send(new ClientMessage.Hello(Protocol.VERSION, "test", "Alice", false));
+            String challenge = right.await(ServerMessage.Challenge.class).serverId();
+            right.send(new ClientMessage.Authenticate());
+            right.await(ServerMessage.Welcome.class);
+            String proof = seen.get(5, TimeUnit.SECONDS);
+            assertEquals(Protocol.loginHash(challenge, "localhost"), proof);
+            assertFalse(proof.equals(Protocol.loginHash(challenge, "evil.example")));
+        }
     }
 
     @Test

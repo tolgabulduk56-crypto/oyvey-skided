@@ -72,7 +72,9 @@ public final class WorldHud {
         PlayerStrip.render(ui, in.below(42).top(40), s, side);
         boolean over = s.game().isOver();
         c.label(s.status(), in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL_STRONG, over ? Theme.ACCENT : s.controls(s.position().sideToMove()) ? Theme.GREEN : Theme.MUTED, Align.LEFT);
-        if (s instanceof GameSession g && g.notice() != null) {
+        if (s instanceof GameSession g && g.hasDrawOffer()) {
+            c.label("Draw offered · " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer", in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
+        } else if (s instanceof GameSession g && g.notice() != null) {
             c.label(g.notice(), in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
         } else if (s.game().size() > 0) {
             int n = s.game().size();

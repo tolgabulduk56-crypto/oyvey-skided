@@ -6,6 +6,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -77,7 +78,11 @@ public final class EngineService implements AutoCloseable {
     /** Runs arbitrary engine work; {@code task} may perform several searches. */
     public <T> Job<T> submit(Function<ChessEngine, T> task) {
         Job<T> job = new Job<>(this);
-        worker.execute(() -> run(job, task));
+        try {
+            worker.execute(() -> run(job, task));
+        } catch (RejectedExecutionException e) {
+            job.future.completeExceptionally(new EngineException("The engine has been closed"));
+        }
         return job;
     }
 
@@ -174,12 +179,18 @@ public final class EngineService implements AutoCloseable {
 
     private synchronized void scheduleIdleShutdown() {
         cancelIdleShutdown();
-        if (!idleTimer.isShutdown()) {
-            idleTask = idleTimer.schedule(() -> {
-                if (!worker.isShutdown()) {
-                    worker.execute(this::discard);
-                }
-            }, IDLE_SHUTDOWN_SECONDS, TimeUnit.SECONDS);
+        try {
+            idleTask = idleTimer.schedule(this::discardLater, IDLE_SHUTDOWN_SECONDS, TimeUnit.SECONDS);
+        } catch (RejectedExecutionException e) {
+            discard(); // closed while the last job was finishing
+        }
+    }
+
+    private void discardLater() {
+        try {
+            worker.execute(this::discard);
+        } catch (RejectedExecutionException e) {
+            // Closed in the meantime, and closing stops the engine as well.
         }
     }
 
@@ -187,7 +198,7 @@ public final class EngineService implements AutoCloseable {
     public void reset() {
         nativeFailed = false;
         lastProblem = null;
-        worker.execute(this::discard);
+        discardLater();
     }
 
     /** Name of the running engine, or null when none is loaded right now. */

@@ -101,6 +101,18 @@ public final class ChessGame {
         }
     }
 
+    /** Replaces the outcome with the one a server announced. */
+    public void settle(GameResult result, EndReason reason) {
+        this.result = result;
+        this.reason = reason;
+    }
+
+    /** Corrects the remaining time stored with a half move. */
+    public void setClock(int ply, long millis) {
+        Ply p = plies.get(ply);
+        plies.set(ply, new Ply(p.move(), p.san(), millis, p.fenAfter()));
+    }
+
     public void resign(int side) {
         finish(GameResult.winFor(side ^ 1), EndReason.RESIGNATION);
     }

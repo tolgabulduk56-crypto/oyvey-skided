@@ -5,7 +5,9 @@ import dev.ultimatechess.client.game.GameSession;
 import dev.ultimatechess.client.game.LocalSession;
 import dev.ultimatechess.client.gfx.Align;
 import dev.ultimatechess.client.gfx.Canvas;
+import dev.ultimatechess.client.gfx.Colors;
 import dev.ultimatechess.client.gfx.TextStyle;
+import dev.ultimatechess.client.ui.Dialog;
 import dev.ultimatechess.client.ui.GameView;
 import dev.ultimatechess.client.ui.Page;
 import dev.ultimatechess.client.ui.Rect;
@@ -13,8 +15,15 @@ import dev.ultimatechess.client.ui.TextField;
 import dev.ultimatechess.client.ui.Theme;
 import dev.ultimatechess.client.ui.TimeControlPicker;
 import dev.ultimatechess.client.ui.Ui;
+import dev.ultimatechess.client.world.BoardKind;
+import dev.ultimatechess.client.world.WorldBoard;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.chess.TimeControl;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 
 /** The running game, or the choice of a new one. */
 public final class PlayPage extends Page {
@@ -23,6 +32,7 @@ public final class PlayPage extends Page {
     private final TextField white = new TextField(24);
     private final TextField black = new TextField(24);
     private final TextField fen = new TextField(100);
+    private final Ui.Scroll scroll = new Ui.Scroll();
 
     public PlayPage() {
         white.set(Chess.playerName());
@@ -62,6 +72,78 @@ public final class PlayPage extends Page {
         if (ui.button(in.bottom(40), "Start game", "play", Ui.Kind.PRIMARY, valid)) {
             Chess.sessions().start(new LocalSession(name(white, "White"), name(black, "Black"), time.value(), fen.text().isBlank() ? null : fen.text().trim()));
         }
+        world(ui, body.after(local.w() + 18));
+    }
+
+    /** Placing boards in the world, and the boards that already stand there. */
+    private void world(Ui ui, Rect r) {
+        Canvas c = ui.c;
+        Minecraft mc = Minecraft.getInstance();
+        ui.panel(r);
+        Rect in = r.inset(18, 20);
+        c.text("Boards in your world", in.x(), in.y(), TextStyle.HEADING, Theme.TEXT);
+        boolean ready = mc.level != null && mc.player != null;
+        c.paragraph(ready ? "Choose a board, look at the ground and click. Only players with this mod can see it." : "Join a world first. Then you can put a real board on the ground and sit down at it.",
+                in.x(), in.y() + 26, in.w(), TextStyle.SMALL, Theme.MUTED);
+        BoardKind[] kinds = BoardKind.values();
+        for (int i = 0; i < kinds.length; i++) {
+            Rect card = in.below(68).row(i, 64, 8);
+            float hot = ui.animate(kinds[i], ready && ui.hover(card), 18);
+            c.round(card.x(), card.y(), card.w(), card.h(), 9, Colors.mix(0xFF16181E, Theme.RAISED, hot));
+            c.icon(kinds[i].icon, card.x() + 26, card.cy(), 22, ready ? Theme.ACCENT : Theme.FAINT);
+            c.label(kinds[i].title, card.x() + 52, card.y() + 8, card.w() - 140, 20, TextStyle.STRONG, Theme.TEXT, Align.LEFT);
+            c.paragraph(kinds[i].text, card.x() + 52, card.y() + 27, card.w() - 142, TextStyle.CAPTION, Theme.MUTED);
+            if (ui.button(new Rect(card.right() - 82, card.cy() - 16, 72, 32), "Place", null, Ui.Kind.NORMAL, ready)) {
+                Chess.boards().placement().start(kinds[i]);
+                return;
+            }
+        }
+        List<WorldBoard> boards = new ArrayList<>(Chess.boards().own());
+        boards.addAll(Chess.boards().present());
+        Rect rest = in.below(68 + 3 * 72 + 10);
+        c.separator(rest.x(), rest.y(), rest.w(), Theme.BORDER);
+        c.label("In this world", rest.x(), rest.y() + 10, rest.w(), 18, TextStyle.SMALL_STRONG, Theme.MUTED, Align.LEFT);
+        Rect list = rest.below(34);
+        if (!ready || boards.isEmpty()) {
+            c.label(ready ? "No boards yet." : "–", list.x(), list.y(), list.w(), 20, TextStyle.SMALL, Theme.FAINT, Align.LEFT);
+            return;
+        }
+        Vec3 me = mc.player.position();
+        boards.sort(Comparator.comparingDouble(b -> b.pos().distanceToSqr(me)));
+        ui.beginScroll(scroll, list, boards.size() * 48);
+        for (int i = 0; i < boards.size(); i++) {
+            Rect row = new Rect(list.x(), list.y() + i * 48, list.w() - (boards.size() * 48 > list.h() ? 12 : 0), 42);
+            if (c.isVisible(row.x(), row.y(), row.w(), row.h()) && board(ui, row, boards.get(i), me)) {
+                break;
+            }
+        }
+        ui.endScroll(scroll, list);
+    }
+
+    private static boolean board(Ui ui, Rect r, WorldBoard b, Vec3 me) {
+        Canvas c = ui.c;
+        boolean mine = b.owner() == null;
+        c.round(r.x(), r.y(), r.w(), r.h(), 8, 0xFF16181E);
+        c.icon(b.kind().icon, r.x() + 18, r.cy(), 15, Theme.MUTED);
+        float w = r.w() - (mine ? 122 : 50) - 34;
+        c.label(mine ? b.kind().title : b.owner() + "'s board", r.x() + 34, r.y() + 4, w, 18, TextStyle.SMALL_STRONG, Theme.TEXT, Align.LEFT);
+        String state = b.source() == null ? "free" : b.source().name(0) + " – " + b.source().name(1);
+        c.label(Math.round(b.pos().distanceTo(me)) + " m · " + state, r.x() + 34, r.y() + 21, w, 16, TextStyle.CAPTION, Theme.MUTED, Align.LEFT);
+        boolean near = b.pos().distanceTo(me) < 12 + b.size();
+        if (ui.iconButton(new Rect(r.right() - 38, r.cy() - 16, 32, 32), "armchair", near ? "Sit down" : "Go closer to sit down", false, near)) {
+            Minecraft.getInstance().setScreen(null);
+            Chess.boards().sit(b, b.sideOf(me));
+            return true;
+        }
+        if (mine && ui.iconButton(new Rect(r.right() - 74, r.cy() - 16, 32, 32), "move", "Put it somewhere else")) {
+            Chess.boards().placement().move(b);
+            return true;
+        }
+        if (mine && ui.iconButton(new Rect(r.right() - 110, r.cy() - 16, 32, 32), "trash-2", "Remove this board")) {
+            ui.open(Dialog.confirm("Remove this board?", "The board disappears from this world. A running game on it ends without a result.", "Remove", () -> Chess.boards().remove(b)));
+            return true;
+        }
+        return false;
     }
 
     private static String name(TextField f, String fallback) {

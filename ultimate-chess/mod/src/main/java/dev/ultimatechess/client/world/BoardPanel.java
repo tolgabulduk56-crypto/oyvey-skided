@@ -276,7 +276,7 @@ final class BoardPanel {
         Rect a = in.below(80).top(34);
         if (ui.button(a, "Two players at this board", "users", Ui.Kind.PRIMARY)) {
             LocalSession s = new LocalSession(Chess.playerName(), "Guest", tc, null);
-            boards.attach(board, s);
+            boards.show(board, s);
             Chess.sessions().start(s);
         }
         Rect b = in.below(120).top(30);

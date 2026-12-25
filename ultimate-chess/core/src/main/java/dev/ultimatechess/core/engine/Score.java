@@ -53,6 +53,12 @@ public record Score(int centipawns, boolean mate, int mateIn, boolean winning) {
                 Math.abs(centipawns) / 100, Math.abs(centipawns) % 100);
     }
 
+    /** At most four characters without a sign: "0.4", "12", "M3". */
+    public String shortFormat() {
+        int v = Math.abs(centipawns);
+        return mate ? mateIn == 0 ? "#" : "M" + mateIn : v >= 995 ? String.valueOf(Math.round(v / 100f)) : String.format(java.util.Locale.ROOT, "%.1f", v / 100f);
+    }
+
     @Override
     public String toString() {
         return format();

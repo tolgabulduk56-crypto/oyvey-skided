@@ -69,7 +69,7 @@ class RankedMatchTest {
 
     @Test
     void rankedGamesChangeBothRatingsAndPairsAreLimited() throws Exception {
-        ServerConfig config = new ServerConfig("Test", "127.0.0.1", 0, dir, true, true, 50, 2, 0);
+        ServerConfig config = new ServerConfig("Test", "127.0.0.1", 0, dir, true, true, 50, 2, 0, "");
         try (ChessServer server = new ChessServer(config, new FileStorage(dir),
                 (name, id) -> CompletableFuture.completedFuture(new AccountVerifier.Account("id-" + name, name)))) {
             server.start();

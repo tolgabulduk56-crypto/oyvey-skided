@@ -152,7 +152,7 @@ public final class CoachPage extends Page {
         c.paragraph(a.weakness().advice(), x, y, w, TextStyle.BODY, Theme.MUTED);
         Rect row = new Rect(x, r.bottom() - 44, w, 32);
         boolean themes = !a.weakness().puzzleThemes().isEmpty();
-        if (themes && ui.button(row.left(210), a.weakness().trainingName(), "dumbbell", Ui.Kind.NORMAL)) {
+        if (themes && ui.button(row.left(230), "Train: " + a.weakness().trainingName(), "dumbbell", Ui.Kind.NORMAL)) {
             Navigation.train(new TreeSet<>(a.weakness().puzzleThemes()), a.weakness().title());
             return true;
         }

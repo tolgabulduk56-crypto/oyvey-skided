@@ -141,15 +141,20 @@ public final class GameLibrary {
         return new ImportResult(added, duplicates, parsed.errors());
     }
 
-    public synchronized boolean isDuplicate(GameRecord g) {
+    public boolean isDuplicate(GameRecord g) {
+        return findSame(g) != null;
+    }
+
+    /** The stored copy of a game that arrives a second time, or null. */
+    public synchronized GameRecord findSame(GameRecord g) {
         for (GameRecord other : games.values()) {
             if (g.link() != null && g.link().equals(other.link())
                     || g.moves().equals(other.moves()) && g.white().equals(other.white()) && g.black().equals(other.black())
                     && Math.abs(g.time() - other.time()) < 86_400_000L) {
-                return true;
+                return other;
             }
         }
-        return false;
+        return null;
     }
 
     public static String exportPgn(Collection<GameRecord> games) {

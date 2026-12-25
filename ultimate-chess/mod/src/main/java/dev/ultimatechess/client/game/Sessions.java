@@ -1,6 +1,8 @@
 package dev.ultimatechess.client.game;
 
 import dev.ultimatechess.client.Chess;
+import dev.ultimatechess.client.online.DirectSession;
+import dev.ultimatechess.client.online.OnlineSession;
 import dev.ultimatechess.client.sound.Sounds;
 import dev.ultimatechess.core.chess.ChessGame;
 import dev.ultimatechess.core.chess.GameResult;
@@ -135,7 +137,7 @@ public final class Sessions {
 
     private void finished(GameSession s) {
         ChessGame g = s.game();
-        if (g.result() == GameResult.ABORTED || g.size() < 2) {
+        if (g.result() == GameResult.ABORTED || g.size() < 2 || !s.isStored()) {
             s.recordId = "";
             return;
         }
@@ -144,10 +146,11 @@ public final class Sessions {
         Chess.reviews().add(r, Chess.settings().autoReview);
     }
 
-    /** Ends everything that belongs to the world that is being left. */
-    public void closeAll() {
+    /** Ends what belongs to the world that is being left. The current game and own online games go on. */
+    public void leaveWorld() {
         for (GameSession s : List.copyOf(sessions)) {
-            if (Chess.boards().boardOf(s) != null && s != current) {
+            boolean online = s.playerSide() >= 0 && !s.isOver() && (s instanceof OnlineSession || s instanceof DirectSession);
+            if (Chess.boards().boardOf(s) != null && s != current && !online) {
                 remove(s);
             }
         }

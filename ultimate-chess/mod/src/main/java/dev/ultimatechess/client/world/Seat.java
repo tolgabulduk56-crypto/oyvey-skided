@@ -66,6 +66,10 @@ public final class Seat {
         }
     }
 
+    boolean isGliding() {
+        return board != null && PieceMotion.now() - since < GLIDE;
+    }
+
     void clear() {
         board = null;
         leaving = null;

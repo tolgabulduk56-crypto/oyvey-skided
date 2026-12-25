@@ -62,14 +62,14 @@ public enum Champion {
             "Everything, including the Bird and early queen adventures", "King's Indian, Dutch, solid Queen's Gambit lines",
             List.of("Seeks unbalanced positions", "Tactical tricks at every moment", "Resilient defense"),
             new StyleProfile(0.5, 0.35, 0.75, -0.25, 0, 0.1, 0.5, 0.1, 0, 0.1, 0.1)),
-    POLGAR("Judit Polg\u00e1r", "Hungary", "born 1976", "Strongest woman in chess history", "Peak rating 2735", 0xFFE0699F,
+    POLGAR("Judit Polg\u00e1r", "Hungary", "born 1976", "Strongest woman of all time", "Peak rating 2735", 0xFFE0699F,
             "The Attacker",
             "Aims straight at the king. Opens lines, brings every piece into the attack and calculates without mercy.",
             "1.e4 with open Sicilians", "Sicilian, King's Indian",
             List.of("Attacks the king early", "Opens files with pawn storms", "Sacrifices when the king is exposed"),
             new StyleProfile(1.0, 0.65, 0.45, -0.4, 0, 0.3, 0.6, -0.1, 0, -0.3, 0.35));
 
-    public static final String DISCLAIMER = "AI opponents inspired by historical playing styles. They are not the actual players and are not endorsed by them.";
+    public static final String DISCLAIMER = "AI opponents inspired by historical playing styles. They are not the actual players and not endorsed by them.";
 
     private final String fullName;
     private final String country;

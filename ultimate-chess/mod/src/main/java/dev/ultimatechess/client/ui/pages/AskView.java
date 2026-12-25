@@ -73,7 +73,7 @@ final class AskView {
         }
         float size = BoardView.fit(ui, Math.min(area.h(), area.w() - 26 - 390));
         Score white = s == null ? null : live.white(s.score());
-        BoardView.evaluationBar(ui, new Rect(area.x(), area.y(), 16, size), white == null ? null : Double.valueOf(WinProbability.of(white)), white == null ? null : white.format(), board.flipped);
+        BoardView.evaluationBar(ui, new Rect(area.x(), area.y(), 16, size), white == null ? null : Double.valueOf(WinProbability.of(white)), white == null ? null : white.shortFormat(), board.flipped);
         Rect b = new Rect(area.x() + 26, area.y(), size, size);
         BoardView.Options o = new BoardView.Options().last(ply == 0 ? Move.NONE : game.plies().get(ply - 1).move()).movable(true, true);
         if (s != null && s.bestMove() != Move.NONE && p.isLegal(s.bestMove())) {

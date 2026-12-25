@@ -1,0 +1,235 @@
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.02"]
+[Round "-"]
+[White "Sam"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "180+2"]
+[ECO "B40"]
+[Opening "Sicilian Defense: French Variation, Open"]
+[Termination "Black wins by checkmate"]
+
+1. e4 c5 2. Nf3 e6 3. d4 cxd4 4. Bf4 Nc6 5. Bd3 Nf6 6. Bg3 d5 7. e5 Nd7 8. O-O
+h5 9. Bf4 Be7 10. Qe1 h4 11. Bd2 a6 12. h3 Qc7 13. a4 g6 14. c4 Ncxe5 15. Ba5 b6
+16. Qd1 Nxf3+ 17. gxf3 dxc4 18. Be4 Ra7 19. b4 bxa5 20. Qd2 d3 21. Qa2 g5
+22. Rc1 Ne5 23. Kf1 axb4 24. f4 c3 25. fxe5 Rg8 26. Nxc3 Qxe5 27. Nb5 Qxe4
+28. Kg1 axb5 29. Qb3 Bb7 30. Rc8+ Kd7 31. Qxd3+ Qxd3 32. Rxg8 Qd5 33. f3 Qxf3
+34. Rd8+ Bxd8 35. axb5 Qg2# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.04"]
+[Round "-"]
+[White "Steve"]
+[Black "Robin"]
+[Result "1-0"]
+[TimeControl "300"]
+[ECO "B32"]
+[Opening "Sicilian Defense: Franco-Sicilian Variation"]
+[Termination "White wins by checkmate"]
+
+1. e4 c5 2. Nf3 e6 3. d4 Nc6 4. d5 exd5 5. exd5 Nd4 6. Bd3 c4 7. Nxd4 cxd3
+8. O-O Bc5 9. Nb3 Bd6 10. Nd4 Qh4 11. Re1+ Ne7 12. Nf3 dxc2 13. Qxc2 Qb4 14. Na3
+O-O 15. Qd3 Qc5 16. Ng5 Ng6 17. Bd2 f6 18. Ne4 Bxh2+ 19. Kxh2 Qe7 20. Qb3 Rb8
+21. Bb4 Qf7 22. Nd6 a5 23. Bxa5 Qe7 24. Rxe7 h6 25. Re4 b5 26. Bb4 Ne5 27. f4
+Nc4 28. Naxc4 g6 29. Ba5 f5 30. Re2 Rb7 31. Nd2 Kg7 32. Re7+ Kg8 33. Nxb7 Rf7
+34. d6 Kf8 35. Qxf7# 1-0
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.06"]
+[Round "-"]
+[White "Sam"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "600"]
+[ECO "B01"]
+[Opening "Scandinavian Defense: Mieses-Kotrč Variation"]
+[Termination "Black wins by checkmate"]
+
+1. e4 d5 2. exd5 Qxd5 3. Qe2 Nc6 4. Nf3 Bg4 5. a4 Nd4 6. Nc3 Nxc2+ 7. Kd1 Qf5
+8. h3 Nxa1 9. Na2 Qc2+ 10. Ke1 Bd7 11. g4 Qb3 12. Rh2 Nc2+ 13. Kd1 Ne3+ 14. Ke1
+Nc2+ 15. Kd1 Nd4+ 16. Ke1 Nxe2 17. h4 Nxc1 18. Nc3 O-O-O 19. Be2 Bxg4 20. Ng5
+Nxe2 21. Nxe2 Qc2 22. Kf1 Qd1+ 23. Kg2 Qxe2 24. Nh3 Rxd2 25. Ng1 Qxf2+ 26. Kh1
+Qxh2# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.08"]
+[Round "-"]
+[White "Steve"]
+[Black "Sam"]
+[Result "1-0"]
+[TimeControl "300"]
+[ECO "C70"]
+[Opening "Ruy Lopez: Bird's Defense Deferred"]
+[Termination "White wins by checkmate"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nd4 5. Nxd4 exd4 6. Qe2 c6 7. e5 d6 8. O-O
+h5 9. h3 b5 10. exd6+ Kd7 11. Bb3 Bxd6 12. Re1 Qe7 13. Qd1 Qd8 14. d3 a5 15. Nd2
+Nh6 16. a4 b4 17. Ne4 Kc7 18. c3 Bf5 19. Nxd6 Qxd6 20. cxb4 Bg4 21. hxg4 Rhe8
+22. gxh5 Re5 23. Rf1 Kd8 24. b5 g5 25. f4 gxf4 26. Qf3 Rf5 27. Bd2 Ra7 28. Rfc1
+Rf6 29. bxc6 Rc7 30. Re1 Re6 31. Bxe6 fxe6 32. Bxf4 Qc5 33. Rxe6 Re7 34. Rxh6
+Re8 35. c7+ Ke7 36. Re1+ Kd7 37. Qg4+ Qf5 38. Qxf5+ Re6 39. Qxe6# 1-0
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.10"]
+[Round "-"]
+[White "Steve"]
+[Black "Charlie"]
+[Result "0-1"]
+[TimeControl "600"]
+[ECO "A04"]
+[Opening "Zukertort Opening: Sicilian Invitation"]
+[Termination "Black wins by checkmate"]
+
+1. Nf3 c5 2. b3 Nc6 3. Bb2 d5 4. e3 f6 5. Bb5 e5 6. Nxe5 Ne7 7. Qh5+ g6 8. Qf3
+fxe5 9. Qg3 Bg7 10. Bxe5 Bxe5 11. Qxe5 O-O 12. Qb2 Be6 13. a3 Qd6 14. f4 Nf5
+15. O-O Bd7 16. b4 d4 17. e4 Ng7 18. Bc4+ Kh8 19. e5 Qe7 20. b5 Nxe5 21. Be2 Nf7
+22. Bd1 Nd6 23. c4 g5 24. Qc1 Rxf4 25. Bf3 Re8 26. b6 g4 27. Be2 Qxe2 28. a4 Bc6
+29. bxa7 Qxg2# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.12"]
+[Round "-"]
+[White "Sam"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "180+2"]
+[ECO "B23"]
+[Opening "Sicilian Defense: Closed, Traditional"]
+[Termination "Black wins by checkmate"]
+
+1. e4 c5 2. Nc3 Nc6 3. Nf3 d6 4. a3 Nf6 5. Bc4 Nd4 6. d3 h6 7. e5 d5 8. Ba2 Nd7
+9. Bf4 e6 10. O-O Be7 11. Bg3 a6 12. Bb3 Nc6 13. Ne2 O-O 14. a4 Qc7 15. c3 Ndxe5
+16. Re1 Nxf3+ 17. gxf3 Bd6 18. Kh1 Bd7 19. d4 Rfd8 20. dxc5 Bxg3 21. fxg3 b6
+22. cxb6 Qxb6 23. Bc2 Rdb8 24. Kg2 Qxb2 25. Qd3 Qb6 26. Nf4 Qc5 27. a5 g6
+28. Nxe6 Bxe6 29. Rxe6 Rb2 30. Rae1 Kh7 31. Qd2 fxe6 32. Bxg6+ Kxg6 33. Qxb2 Re8
+34. Qd2 Qb5 35. Qf4 Qb2+ 36. Kg1 Qxc3 37. Kf2 Nd4 38. Qe3 Qxe3+ 39. Rxe3 e5
+40. g4 Re6 41. f4 exf4 42. Rxe6+ Nxe6 43. Kf3 Kg5 44. h3 Kh4 45. g5 hxg5 46. Kg2
+Nc7 47. Kf1 Kg3 48. Ke2 Kg2 49. h4 f3+ 50. Kd3 gxh4 51. Kc2 h3 52. Kc3 f2
+53. Kb4 f1=Q 54. Kc3 Qa1+ 55. Kb4 h2 56. Kb3 h1=Q 57. Kb4 Qh4+ 58. Kc5 Qc3+
+59. Kd6 Qd8# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.14"]
+[Round "-"]
+[White "Steve"]
+[Black "Robin"]
+[Result "1-0"]
+[TimeControl "300"]
+[ECO "B32"]
+[Opening "Sicilian Defense: Open"]
+[Termination "White wins by checkmate"]
+
+1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 Qa5+ 5. Bd2 Qd8 6. Nxc6 bxc6 7. e5 d5
+8. Bd3 h5 9. c4 e6 10. O-O Qh4 11. Be3 Ne7 12. Nc3 a5 13. Ne2 a4 14. g3 Qg4
+15. f3 Qf5 16. Bxf5 exf5 17. Nc3 d4 18. Qxd4 Be6 19. Rad1 a3 20. Rf2 Ng8 21. b3
+Rc8 22. Bg5 Ne7 23. Qd3 Rg8 24. Na4 f6 25. Nc5 Bxc4 26. bxc4 fxg5 27. e6 Nd5
+28. Nd7 h4 29. Qxf5 Bd6 30. Qf7+ Kd8 31. Nb6 Ne7 32. Rxd6+ Kc7 33. Qxe7+ Kb8
+34. Rd7 c5 35. Rb7# 1-0
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.16"]
+[Round "-"]
+[White "Robin"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "60"]
+[ECO "E20"]
+[Opening "Nimzo-Indian Defense"]
+[Termination "Black wins by checkmate"]
+
+1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 4. Nh3 c5 5. Be3 Ne4 6. Rc1 Qa5 7. Qd3 f5 8. f3
+cxd4 9. Bxd4 e5 10. Be3 Nxc3 11. bxc3 Be7 12. Qxf5 Nc6 13. Ng5 Bxg5 14. Qxg5 O-O
+15. Bf2 Qxa2 16. c5 Qe6 17. Qh4 Rf4 18. g4 b5 19. Be3 Rf8 20. h3 Ba6 21. Bg2 Ne7
+22. c6 Nd5 23. Qf2 Qxc6 24. f4 Qc4 25. f5 Bb7 26. g5 Rxf5 27. Bxd5+ Qxd5
+28. Qxf5 Qxh1+ 29. Kd2 Qd5+ 30. Qd3 Qe6 31. Qxb5 Bc6 32. Qb1 g6 33. Qa1 Rb8
+34. Ke1 Bg2 35. Rd1 Rf8 36. Qa4 Bxh3 37. Qe4 a5 38. Qa4 d6 39. c4 Kg7 40. Qb3
+Rd8 41. Bb6 Rd7 42. Ra1 Bg4 43. Qc3 Qf5 44. Rd1 a4 45. Qe3 Kg8 46. Kd2 d5
+47. Re1 d4 48. Qg3 Qe4 49. Kc1 Bxe2 50. Qh3 Qf4+ 51. Kb1 Bg4 52. Qa3 d3 53. Bc7
+d2 54. Rd1 Qxc4 55. Ba5 Bxd1 56. Bc3 Bc2+ 57. Kb2 d1=Q 58. Bxe5 Qb1# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.18"]
+[Round "-"]
+[White "Noor"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "900+10"]
+[ECO "A16"]
+[Opening "English Opening: Anglo-Indian Defense, Queen's Knight Variation"]
+[Termination "Black wins by checkmate"]
+
+1. c4 Nf6 2. Nc3 c5 3. h4 e6 4. e3 d5 5. a3 d4 6. Na2 e5 7. b4 Nc6 8. b5 Ne7
+9. Qb3 Be6 10. f3 Nf5 11. Nh3 Qc7 12. b6 Qd8 13. Ng5 Bd7 14. Rb1 h6 15. g4 Ng3
+16. bxa7 Nxh1 17. Bb2 Bc6 18. Qc2 Nd7 19. Rd1 Qe7 20. Be2 Rxa7 21. Qb3 b6 22. e4
+Ba4 23. Qd3 hxg5 24. Bc1 Ng3 25. h5 Rh6 26. Qb1 g6 27. Qb2 Kd8 28. hxg6 Nxe2
+29. gxf7 Qxf7 30. Kf2 Qf4 31. Rg1 Rh2+ 32. Ke1 Nxg1 33. Qxb6+ Nxb6 34. d3 Nxf3+
+35. Kf1 Bc2 36. Bd2 Bxd3# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.20"]
+[Round "-"]
+[White "Steve"]
+[Black "Kim"]
+[Result "0-1"]
+[TimeControl "180+2"]
+[ECO "D02"]
+[Opening "Queen's Pawn Game: Zukertort Variation"]
+[Termination "Black wins by resignation"]
+
+1. Nf3 d5 2. d4 e6 3. Bg5 Be7 4. h4 h6 5. Bf4 Nf6 6. Nc3 Nbd7 7. Nb5 Bd6
+8. Nxd6+ cxd6 9. Bxd6 Nb6 10. Bb4 Nc4 11. Bc3 Nd6 12. Bb4 Nc4 13. b3 a5 14. Qb1
+Nd6 15. Ba3 Nde4 16. e3 Ng4 17. Ne5 Nxe5 18. dxe5 h5 19. Bd3 a4 20. bxa4 b6
+21. Bb2 Qe7 22. f3 Qb4+ 23. c3 Nxc3 24. a3 Qa5 25. Qc2 Ne4+ 26. Kf1 Ng3+ 27. Kg1
+Bd7 28. Rh3 Nf5 29. Qe2 Rc8 30. Rb1 O-O 31. g4 hxg4 32. fxg4 Nh6 33. Bd4 Rfe8
+34. Kf2 Kf8 35. Rhh1 Rb8 36. Kg2 Qxa4 37. Rhc1 Qa8 38. Rc7 Qa4 39. Bc2 Qxa3
+40. Rxd7 Rbc8 41. Bb2 Qa2 42. g5 Ng4 43. Bd3 Nxe3+ 44. Kg3 Qa4 45. Qh5 Qxd7
+46. Ba3+ Rc5 47. Rxb6 Rc8 48. Rb8 Nf5+ 49. Bxf5 Ke7 50. Bxc5+ Rxc5 51. Qh8 Rc8
+52. Rxc8 Qxc8 53. Qxc8 exf5 54. Qc6 g6 55. Qf6+ Ke8 56. e6 f4+ 57. Kf2 fxe6
+58. h5 gxh5 59. Qxe6+ Kd8 60. Qf6+ Kc7 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.22"]
+[Round "-"]
+[White "Noor"]
+[Black "Steve"]
+[Result "0-1"]
+[TimeControl "900+10"]
+[ECO "A20"]
+[Opening "English Opening: King's English Variation"]
+[Termination "Black wins by checkmate"]
+
+1. c4 e5 2. g3 Nf6 3. Bg2 Bc5 4. b4 Bxb4 5. Nf3 Nc6 6. a3 Bc5 7. Qb3 Ng4 8. Nc3
+Bxf2+ 9. Kf1 Bc5 10. d3 Nf2 11. Qb5 d6 12. Na4 a6 13. Qb1 Ba7 14. Bg5 f6 15. Bc1
+e4 16. Ng1 Qe7 17. c5 Nxh1 18. Bb2 exd3 19. Qxd3 Ne5 20. Qb3 Ng4 21. e4 dxc5
+22. Nb6 Bxb6 23. Bxh1 c4 24. Qc3 Qc5 25. Qd4 Ne3+ 26. Ke2 Qh5+ 27. Nf3 Bxd4
+28. g4 Bxg4 29. Rf1 Nxf1 30. Bxd4 Qxh2+ 31. Bf2 Rd8 32. Bg2 Qxg2 33. e5 Qxf3+
+34. Kxf1 Rd1# 0-1
+
+[Event "Local board game"]
+[Site "Minecraft (Ultimate Chess)"]
+[Date "2025.12.24"]
+[Round "-"]
+[White "Steve"]
+[Black "Charlie"]
+[Result "1-0"]
+[TimeControl "600"]
+[ECO "B50"]
+[Opening "Sicilian Defense"]
+[Termination "White wins by checkmate"]
+
+1. e4 c5 2. Nf3 d6 3. d4 Qd7 4. d5 Qc7 5. Be3 h6 6. b3 f5 7. Nh4 a6 8. Qh5+ Kd8
+9. Qf7 Nf6 10. Ng6 e5 11. dxe6 Nc6 12. Nxh8 Be7 13. Nc3 Qa5 14. Bd2 Qb6 15. Ng6
+Bxe6 16. Qxe6 Qa5 17. Nd5 Qxd2+ 18. Kxd2 Ne8 19. Ngxe7 Nb4 20. Nxb4 b5 21. Nbd5
+Nc7 22. Nc6# 1-0
+

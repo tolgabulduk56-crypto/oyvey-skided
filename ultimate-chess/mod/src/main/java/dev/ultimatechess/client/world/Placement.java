@@ -39,8 +39,13 @@ public final class Placement {
     }
 
     public void start(BoardKind kind) {
+        start(kind, 0);
+    }
+
+    /** @param size edge length in blocks, 0 for the size from the settings */
+    public void start(BoardKind kind, float size) {
         moved = null;
-        begin(kind, Chess.settings().boardSize, null, BoardLook.current(kind));
+        begin(kind, size == 0 ? Chess.settings().boardSize : size, null, BoardLook.current(kind));
     }
 
     /** Lets the player put an existing board somewhere else. */

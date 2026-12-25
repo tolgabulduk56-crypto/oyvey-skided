@@ -188,6 +188,11 @@ public abstract class GameSession implements BoardSource {
         return closed;
     }
 
+    /** Whether the finished game belongs into the library. */
+    public boolean isStored() {
+        return true;
+    }
+
     /** Id in the library, or null while the game runs. */
     public String recordId() {
         return recordId;

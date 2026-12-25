@@ -118,7 +118,7 @@ final class RoomManager {
         BoardInfo known = r.boards.get(b.id());
         if (known != null) {
             if (known.owner().equals(s.name)) {
-                update(r, b.withState(s.name, known.seats(), known.game(), known.offer(), known.offeredBy()));
+                update(r, b.withState(s.name, known.seats(), known.game(), known.offer(), known.offeredBy()).withDemo(known.demo()));
             }
             return;
         }
@@ -127,7 +127,18 @@ final class RoomManager {
             s.problem("board", "There are too many shared boards here.");
             return;
         }
-        update(r, b.withState(s.name, new String[2], null, null, -1));
+        // After a lost connection the owner's board returns together with the game that is played on it.
+        LiveGame g = server.runningOn(s.room, b.id());
+        String[] seats = g == null ? new String[2] : new String[]{g.players[0].name, g.players[1].name};
+        update(r, b.withState(s.name, seats, g == null ? null : g.id, null, -1).withDemo(null));
+    }
+
+    void demo(Session s, String id, BoardInfo.Demo demo) {
+        Room r = roomOf(s);
+        BoardInfo b = r == null || id == null ? null : r.boards.get(id);
+        if (b != null && b.owner().equals(s.name) && !isRunning(b) && (demo == null || demo.isValid())) {
+            update(r, b.withDemo(demo));
+        }
     }
 
     void remove(Session s, String id) {
@@ -204,7 +215,7 @@ final class RoomManager {
         Room r = g.room == null ? null : rooms.get(g.room);
         BoardInfo b = r == null ? null : r.boards.get(g.board);
         if (b != null) {
-            update(r, b.withState(b.owner(), new String[]{g.players[0].name, g.players[1].name}, g.id, null, -1));
+            update(r, b.withState(b.owner(), new String[]{g.players[0].name, g.players[1].name}, g.id, null, -1).withDemo(null));
         }
     }
 

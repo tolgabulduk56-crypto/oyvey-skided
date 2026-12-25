@@ -10,6 +10,7 @@ import dev.ultimatechess.client.model.PieceStyle;
 import dev.ultimatechess.client.model.Profile;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.chess.Squares;
+import dev.ultimatechess.core.protocol.BoardInfo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -28,6 +29,7 @@ public final class WorldBoard {
     private BoardLook look;
     private BoardSource source;
     private String owner;
+    private BoardInfo shared;
     private Baked base;
     private final Baked[][] pieces = new Baked[3][12];
     private final int[] light = new int[65];
@@ -110,6 +112,15 @@ public final class WorldBoard {
 
     public void setOwner(String name) {
         owner = name;
+    }
+
+    /** What the chess server knows about the board, or null while it is not shared. */
+    public BoardInfo shared() {
+        return shared;
+    }
+
+    void setShared(BoardInfo info) {
+        shared = info;
     }
 
     public BoardSource source() {

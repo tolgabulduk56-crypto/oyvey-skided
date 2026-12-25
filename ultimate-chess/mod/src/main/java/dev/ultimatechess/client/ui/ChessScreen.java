@@ -9,6 +9,7 @@ import dev.ultimatechess.client.ui.pages.LibraryPage;
 import java.nio.file.Path;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 
@@ -33,6 +34,12 @@ public final class ChessScreen extends UiScreen {
         }
     }
 
+    /** Whether a game may bring itself to the front without closing something the player needs. */
+    public static boolean mayInterrupt() {
+        Screen s = Minecraft.getInstance().screen;
+        return s == null || s instanceof ChessScreen || s instanceof ChatScreen;
+    }
+
     /** Switches the page without opening the screen. */
     public static void show(Section s) {
         if (section != s) {
@@ -44,6 +51,10 @@ public final class ChessScreen extends UiScreen {
 
     public static Section section() {
         return section;
+    }
+
+    public static boolean isShowing(Section s) {
+        return section == s && Minecraft.getInstance().screen instanceof ChessScreen;
     }
 
     @Override

@@ -158,9 +158,17 @@ public final class Canvas {
         quad(x0, y0, x1, y1, w.u0(), w.v0(), w.u1(), w.v1(), top, bottom);
     }
 
-    /** Free quad in pixels (corners in order), cut at the clip area. */
+    /** Free quad in pixels (corners in either order), cut at the clip area. */
     private void free(float[] x, float[] y, int[] color) {
         int n = 4;
+        if ((x[2] - x[0]) * (y[3] - y[1]) > (x[3] - x[1]) * (y[2] - y[0])) {
+            // Only counterclockwise faces are visible.
+            swap(x, 1, 3);
+            swap(y, 1, 3);
+            int c = color[1];
+            color[1] = color[3];
+            color[3] = c;
+        }
         boolean inside = true;
         for (int i = 0; i < 4; i++) {
             color[i] = Colors.fade(color[i], alpha);
@@ -202,6 +210,12 @@ public final class Canvas {
             quads.vertex(x[i + 1], y[i + 1], w.u0(), w.v0(), color[i + 1]);
             quads.vertex(x[last], y[last], w.u0(), w.v0(), color[last]);
         }
+    }
+
+    private static void swap(float[] a, int i, int j) {
+        float t = a[i];
+        a[i] = a[j];
+        a[j] = t;
     }
 
     private float side(int edge, float x, float y) {

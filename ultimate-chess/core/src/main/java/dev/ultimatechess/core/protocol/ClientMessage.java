@@ -92,6 +92,10 @@ public sealed interface ClientMessage {
     record RemoveBoard(String id) implements ClientMessage {
     }
 
+    /** Shows everyone in the room what the owner plays or replays on a board; null clears it. */
+    record ShowDemo(String board, BoardInfo.Demo demo) implements ClientMessage {
+    }
+
     /** Takes a seat (0 white, 1 black) or leaves the board (-1). */
     record Sit(String board, int side) implements ClientMessage {
     }

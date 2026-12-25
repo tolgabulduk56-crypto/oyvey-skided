@@ -13,6 +13,8 @@ final class Session {
     /** Salted hash of the address; used to spot several players of one household, never stored. */
     final String household;
     final long connectedAt;
+    /** Name of this server as the client sees it. */
+    final String host;
 
     /** Display name; guests get a leading "~" so they can never impersonate an account. */
     String name;
@@ -26,9 +28,10 @@ final class Session {
     private double tokens = BURST;
     private long refilled;
 
-    Session(WebSocket socket, String household, long now) {
+    Session(WebSocket socket, String household, String host, long now) {
         this.socket = socket;
         this.household = household;
+        this.host = host;
         this.connectedAt = now;
         this.refilled = now;
     }

@@ -3,6 +3,7 @@ package dev.ultimatechess.client.ui;
 import dev.ultimatechess.client.ui.pages.ChampionsPage;
 import dev.ultimatechess.client.ui.pages.CoachPage;
 import dev.ultimatechess.client.ui.pages.ExplorerPage;
+import dev.ultimatechess.client.ui.pages.OnlinePage;
 import dev.ultimatechess.client.ui.pages.PuzzlePage;
 import dev.ultimatechess.client.ui.pages.ReviewPage;
 import dev.ultimatechess.core.chess.ChessGame;
@@ -62,7 +63,9 @@ public final class Navigation {
         ChessScreen.open(Section.PUZZLES);
     }
 
+    /** Opens the form for an invitation to a friendly game. */
     public static void invite() {
-        ChessScreen.open(Section.PLAY);
+        ((OnlinePage) Section.ONLINE.page()).invite();
+        ChessScreen.open(Section.ONLINE);
     }
 }

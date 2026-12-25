@@ -3,10 +3,20 @@ package dev.ultimatechess.gametest;
 import dev.ultimatechess.client.Chess;
 import dev.ultimatechess.client.game.LocalSession;
 import dev.ultimatechess.client.ui.ChessScreen;
+import dev.ultimatechess.client.ui.Navigation;
 import dev.ultimatechess.client.ui.Section;
 import dev.ultimatechess.client.world.BoardKind;
 import dev.ultimatechess.client.world.WorldBoard;
+import dev.ultimatechess.core.analysis.GameAnalyzer;
 import dev.ultimatechess.core.chess.TimeControl;
+import dev.ultimatechess.core.library.GameFilter;
+import dev.ultimatechess.core.library.GameLibrary;
+import dev.ultimatechess.core.library.GameRecord;
+import dev.ultimatechess.core.opening.OpeningBook;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -33,6 +43,8 @@ public final class ChessClientGameTest implements FabricClientGameTest {
             mc.options.menuBackgroundBlurriness().set(0);
         });
         scene("play", this::play);
+        scene("pages", this::pages);
+        scene("online", () -> new OnlineScene(context, this::shot).run());
         scene("boards", this::boards);
         context.setScreen(TitleScreen::new);
     }
@@ -74,6 +86,61 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         context.runOnClient(mc -> Chess.sessions().remove(Chess.sessions().current()));
     }
 
+    private static String resource(String path) {
+        try (InputStream in = ChessClientGameTest.class.getResourceAsStream(path)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Imports games, reviews them with the real engine and visits every page. */
+    private void pages() {
+        context.runOnClient(mc -> {
+            Chess.settings().quality = GameAnalyzer.Quality.FAST;
+            try {
+                GameLibrary.ImportResult r = Chess.library().importPgn(resource("/games/sample.pgn"), GameRecord.Source.LOCAL, "Steve");
+                check(r.added().size() + r.duplicates() == 12, "Imported " + r);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            List<GameRecord> games = Chess.library().find(GameFilter.ALL);
+            for (int i = games.size() - 1; i >= 0; i--) {
+                Chess.reviews().request(games.get(i));
+            }
+            ChessScreen.open(Section.LIBRARY);
+        });
+        shot("library");
+        context.waitFor(mc -> !Chess.reviews().isBusy(), 20 * 60 * 5);
+        context.runOnClient(mc -> check(Chess.coach().games().size() == 12, "Coach knows " + Chess.coach().games().size() + " games"));
+        shot("library-reviewed");
+        String id = context.computeOnClient(mc -> Chess.library().find(GameFilter.ALL).get(0).id());
+        context.runOnClient(mc -> Navigation.review(id));
+        shot("review-summary");
+        int ply = context.computeOnClient(mc -> Chess.reviews().report(id).criticalMoments().get(0).ply() + 1);
+        context.runOnClient(mc -> Navigation.review(id, ply));
+        context.waitTicks(20);
+        shot("review-mistake");
+        context.runOnClient(mc -> ChessScreen.show(Section.COACH));
+        shot("coach");
+        context.runOnClient(mc -> Navigation.ask("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 4 4"));
+        context.waitTicks(40);
+        shot("coach-ask");
+        for (int i = 0; i < 5; i++) {
+            int tab = i;
+            context.runOnClient(mc -> Navigation.puzzles(tab));
+            context.waitTicks(20);
+            shot("puzzles-" + i);
+        }
+        context.runOnClient(mc -> Navigation.train(OpeningBook.get().search("Italian Game", 40).stream().filter(o -> o.name().equals("Italian Game")).findFirst().orElseThrow(), 1));
+        context.waitTicks(30);
+        shot("opening-trainer");
+        context.runOnClient(mc -> ChessScreen.show(Section.EXPLORER));
+        shot("explorer");
+        context.runOnClient(mc -> ChessScreen.show(Section.CHAMPIONS));
+        shot("champions");
+    }
+
     /** Looks from one point to another. */
     private void view(TestSingleplayerContext world, double x, double y, double z, Vec3 at) {
         Vec3 d = at.subtract(x, y + 1.62, z);
@@ -108,7 +175,7 @@ public final class ChessClientGameTest implements FabricClientGameTest {
             context.runOnClient(mc -> {
                 WorldBoard b = Chess.boards().own().get(0);
                 LocalSession s = new LocalSession("Alice", "Bob", TimeControl.of(5, 3), null);
-                Chess.boards().attach(b, s);
+                Chess.boards().show(b, s);
                 Chess.sessions().start(s);
             });
             playMoves(MOVES);

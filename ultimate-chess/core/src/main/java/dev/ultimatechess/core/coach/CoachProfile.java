@@ -18,6 +18,7 @@ import java.util.Map;
 /** What the coach remembers about the player: one compact entry per reviewed game, saved as JSON. */
 public final class CoachProfile {
     private static final int MAX_GAMES = 1000;
+    private static final int MAX_EXERCISES = 4;
 
     /**
      * Lessons from one game.
@@ -56,7 +57,7 @@ public final class CoachProfile {
         Map<Weakness, Integer> weaknesses = new EnumMap<>(Weakness.class);
         Map<Tactics.Motif, Integer> allowed = new EnumMap<>(Tactics.Motif.class);
         Map<Tactics.Motif, Integer> missed = new EnumMap<>(Tactics.Motif.class);
-        List<Exercise> exercises = new ArrayList<>();
+        List<MoveReview> instructive = new ArrayList<>();
         for (MoveReview r : report.moves()) {
             if (r.side() != side || !r.type().isError()) {
                 continue;
@@ -69,7 +70,7 @@ public final class CoachProfile {
                 (own ? missed : allowed).merge(d.motif(), 1, Integer::sum);
             }
             if (r.type().isSerious()) {
-                exercises.add(MoveExplainer.explain(before, r, level).exercise());
+                instructive.add(r);
             }
         }
         if (record.reason() == EndReason.TIMEOUT && record.outcome() < 0 || usedTooMuchTime(game, side, record)) {
@@ -85,7 +86,9 @@ public final class CoachProfile {
         while (games.size() > MAX_GAMES) {
             games.remove(0);
         }
-        return exercises;
+        // A few good exercises are repeated more willingly than a pile of them.
+        instructive.sort((a, b) -> Double.compare(b.winLoss(), a.winLoss()));
+        return instructive.stream().limit(MAX_EXERCISES).map(r -> MoveExplainer.explain(game.positionAt(r.ply()), r, level).exercise()).toList();
     }
 
     /** Less than a tenth of the time left before move 25. */

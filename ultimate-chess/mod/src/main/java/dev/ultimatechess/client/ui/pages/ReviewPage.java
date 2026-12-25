@@ -117,6 +117,11 @@ public final class ReviewPage extends Page {
     };
 
     /** Shows a game of the library. */
+    /** Whether this game is on the screen right now. */
+    public boolean isShowing(String id) {
+        return ChessScreen.isShowing(Section.REVIEW) && record != null && record.id().equals(id);
+    }
+
     public void open(String id) {
         GameRecord r = Chess.library().get(id);
         if (r == null) {
@@ -262,12 +267,12 @@ public final class ReviewPage extends Page {
         }
         if (line == null && report != null) {
             win = report.whiteWin(ply);
-            text = report.evaluations().get(Math.min(ply, report.evaluations().size() - 1)).format();
+            text = report.evaluations().get(Math.min(ply, report.evaluations().size() - 1)).shortFormat();
         }
         if ((line != null || report == null) && now != null) {
             Score white = live.white(now.score());
             win = WinProbability.of(white);
-            text = white.format();
+            text = white.shortFormat();
         }
         BoardView.evaluationBar(ui, r, win, text, board.flipped);
     }
@@ -463,7 +468,7 @@ public final class ReviewPage extends Page {
             }
         }
         if (best != null) {
-            Chess.boards().attach(best, new ReplaySource(record, true));
+            Chess.boards().show(best, new ReplaySource(record, true));
             mc.setScreen(null);
         }
     }
@@ -640,9 +645,16 @@ public final class ReviewPage extends Page {
         for (Explanation.Section s : explanation.sections()) {
             h += 18 + c.paragraphHeight(s.text(), TextStyle.BODY, w) + 8;
         }
+        // The coach talks to the person who made the move.
+        String view = m.side() == record.playerSide() ? null : "Explained from " + record.name(m.side()) + "'s point of view";
+        h += view == null ? 0 : 20;
         float alternatives = m.alternatives().size() > 1 && level != CoachLevel.BEGINNER ? 24 + m.alternatives().size() * 24 : 0;
         ui.beginScroll(notes, text, h + alternatives);
         float y = text.y();
+        if (view != null) {
+            c.text(view, text.x(), y, TextStyle.SMALL, Theme.FAINT);
+            y += 20;
+        }
         y += c.paragraph(explanation.headline(), text.x(), y, w, TextStyle.STRONG, Theme.TEXT) + 10;
         for (Explanation.Section s : explanation.sections()) {
             c.text(s.title(), text.x(), y, TextStyle.SMALL_STRONG, Theme.ACCENT);

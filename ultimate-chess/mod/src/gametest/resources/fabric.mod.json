@@ -7,5 +7,6 @@
   "entrypoints": {
     "fabric-client-gametest": ["dev.ultimatechess.gametest.ChessClientGameTest"]
   },
+  "mixins": ["ultimatechess-test.mixins.json"],
   "depends": { "ultimatechess": "*" }
 }

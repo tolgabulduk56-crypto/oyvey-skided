@@ -190,7 +190,12 @@ public final class ChessServer implements AutoCloseable {
                 address = handshake.getFieldValue("X-Forwarded-For").split(",")[0].trim();
             }
             String household = hash(address);
-            Session s = new Session(socket, household, now());
+            String host = Protocol.host(handshake.getFieldValue("Host"));
+            Session s = new Session(socket, household, host, now());
+            if (!config.publicHost().isEmpty() && !host.equals(Protocol.host(config.publicHost()))) {
+                s.reject("host", "Please connect to " + config.publicHost() + ".");
+                return;
+            }
             long same = sessions.values().stream().filter(o -> o.household.equals(household)).count();
             if (sessions.size() >= config.maxConnections() || same >= config.maxPerAddress()) {
                 s.reject("full", "The server is full right now. Please try again later.");
@@ -321,6 +326,7 @@ public final class ChessServer implements AutoCloseable {
             case ClientMessage.LeaveRoom m -> rooms.leave(s);
             case ClientMessage.PutBoard m -> rooms.put(s, m.board());
             case ClientMessage.RemoveBoard m -> rooms.remove(s, m.id());
+            case ClientMessage.ShowDemo m -> rooms.demo(s, m.board(), m.demo());
             case ClientMessage.Sit m -> rooms.sit(s, m.board(), m.side());
             case ClientMessage.Ready m -> rooms.ready(s, m.board(), control(m.base(), m.increment()));
             case ClientMessage.Hello m -> s.problem("login", "Already logged in.");
@@ -366,7 +372,7 @@ public final class ChessServer implements AutoCloseable {
             return;
         }
         s.serverId = null;
-        verifier.verify(s.claimedName, id).whenComplete((account, error) -> enqueue(() -> {
+        verifier.verify(s.claimedName, Protocol.loginHash(id, s.host)).whenComplete((account, error) -> enqueue(() -> {
             if (!s.socket.isOpen()) {
                 return;
             }
@@ -522,6 +528,8 @@ public final class ChessServer implements AutoCloseable {
             Session a = pair.a().session();
             Session b = pair.b().session();
             boolean swap = random.nextBoolean();
+            a.send(new ServerMessage.Seeking(false, 0, 0, false, 0));
+            b.send(new ServerMessage.Seeking(false, 0, 0, false, 0));
             startGame(swap ? b : a, swap ? a : b, pair.a().control(), pair.a().ranked(), null, null);
         }
     }
@@ -632,6 +640,16 @@ public final class ChessServer implements AutoCloseable {
             }
         }
         return g;
+    }
+
+    /** The running game on a board that was taken away and has come back, or null. */
+    LiveGame runningOn(String room, String board) {
+        for (LiveGame g : games.values()) {
+            if (!g.isOver() && board.equals(g.board) && room.equals(g.room)) {
+                return g;
+            }
+        }
+        return null;
     }
 
     LiveGame game(String id) {

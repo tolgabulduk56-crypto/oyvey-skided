@@ -7,6 +7,8 @@ import dev.ultimatechess.client.gfx.Align;
 import dev.ultimatechess.client.gfx.Canvas;
 import dev.ultimatechess.client.gfx.Colors;
 import dev.ultimatechess.client.gfx.TextStyle;
+import dev.ultimatechess.client.online.DirectSession;
+import dev.ultimatechess.client.online.OnlineSession;
 import dev.ultimatechess.core.analysis.MoveReview;
 import dev.ultimatechess.core.analysis.WinProbability;
 import dev.ultimatechess.core.chess.ChessGame;
@@ -15,6 +17,7 @@ import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.engine.Score;
 import dev.ultimatechess.core.opening.OpeningBook;
+import dev.ultimatechess.core.protocol.Reactions;
 import org.lwjgl.glfw.GLFW;
 
 /** Screen of a running or just finished game: board, clocks, moves, coach and actions. */
@@ -69,7 +72,7 @@ public final class GameView {
         if (bar) {
             Score score = coach.whiteScore();
             Double win = g.isOver() && g.result().isDecided() ? Double.valueOf(g.result().scoreFor(Position.WHITE)) : score == null ? null : Double.valueOf(WinProbability.of(score));
-            BoardView.evaluationBar(ui, new Rect(area.x(), b.y(), 16, size), win, g.isOver() || score == null ? null : score.format(), board.flipped);
+            BoardView.evaluationBar(ui, new Rect(area.x(), b.y(), 16, size), win, g.isOver() || score == null ? null : score.shortFormat(), board.flipped);
         }
         boolean atEnd = ply == g.size();
         BoardView.Options o = new BoardView.Options();
@@ -116,6 +119,7 @@ public final class GameView {
     private void side(Ui ui, Rect r, GameSession s) {
         Canvas c = ui.c;
         ChessGame g = s.game();
+        boolean spectator = s instanceof OnlineSession o && o.isSpectator();
         ui.panel(r);
         Rect in = r.inset(16, 14);
         // Header: kind of game and status
@@ -125,12 +129,15 @@ public final class GameView {
             case LOCAL -> "LOCAL GAME";
             default -> "FRIENDLY · UNRATED";
         }, s.isRanked() ? Theme.ACCENT : Theme.BLUE) + 6;
+        if (spectator) {
+            x += ui.badge(x, in.y() + 9, "WATCHING", Theme.CYAN) + 6;
+        }
         ui.badge(x, in.y() + 9, s.control().isUnlimited() ? "NO CLOCK" : s.control().label() + " " + s.control().category().label().toUpperCase(java.util.Locale.ROOT), Theme.MUTED);
         c.label(s.status(), in.x(), in.y() + 24, in.w(), 26, TextStyle.HEADING, g.isOver() ? Theme.ACCENT : Theme.TEXT, Align.LEFT);
         c.label(opening == null ? "Starting position" : opening.name(), in.x(), in.y() + 50, in.w(), 18, TextStyle.SMALL, Theme.MUTED, Align.LEFT);
         c.separator(in.x(), in.y() + 76, in.w(), Theme.BORDER);
         boolean help = s.allowsHelp();
-        float actions = s.isOver() ? 128 : 84;
+        float actions = spectator ? 74 : s.isOver() ? 128 : 84;
         float notes = help && (Chess.settings().liveCoach || hintStage > 0) ? Math.min(176, in.h() * 0.32f) : 0;
         Rect list = new Rect(in.x() - 6, in.y() + 84, in.w() + 12, in.h() - 84 - actions - notes - 38);
         int clicked = moves.render(ui, list, g, ply, null);
@@ -194,6 +201,15 @@ public final class GameView {
     private void actions(Ui ui, Rect r, GameSession s) {
         Rect first = r.top(34);
         Rect second = r.below(42).top(34);
+        if (s instanceof OnlineSession o && o.isSpectator()) {
+            String text = o.notice() != null ? o.notice() : o.spectators() <= 1 ? "You are the only spectator." : o.spectators() + " people are watching.";
+            ui.c.label(text, r.x(), r.y(), r.w(), 20, TextStyle.SMALL, o.notice() != null ? Theme.ACCENT : Theme.MUTED, Align.LEFT);
+            if (ui.button(r.below(28).top(36), "Stop watching", "x", Ui.Kind.NORMAL)) {
+                Chess.sessions().remove(s);
+                ChessScreen.show(Section.ONLINE);
+            }
+            return;
+        }
         if (s.isOver()) {
             boolean stored = s.recordId() != null && !s.recordId().isEmpty();
             double progress = stored ? Chess.reviews().progress(s.recordId()) : -1;
@@ -205,7 +221,8 @@ public final class GameView {
                 Navigation.review(s.recordId());
             }
             Rect row = r.below(46).top(34);
-            if (ui.button(row.column(0, 2, 8), "Rematch", "repeat", Ui.Kind.NORMAL, s.canRematch())) {
+            boolean offered = s instanceof OnlineSession o && o.hasRematchOffer() || s instanceof DirectSession d && d.hasRematchOffer();
+            if (ui.button(row.column(0, 2, 8), offered ? "Accept rematch" : "Rematch", "repeat", offered ? Ui.Kind.PRIMARY : Ui.Kind.NORMAL, s.canRematch())) {
                 s.rematch();
             }
             if (ui.button(row.column(1, 2, 8), "New game", "plus", Ui.Kind.NORMAL)) {
@@ -248,8 +265,17 @@ public final class GameView {
                 s.takeBack();
                 live = true;
             }
-        } else if (s.notice() != null) {
-            ui.c.label(s.notice(), first.x(), first.y(), first.w(), first.h(), TextStyle.SMALL, Theme.ACCENT, Align.LEFT);
+        } else {
+            Rect line = first;
+            if (s instanceof OnlineSession o) {
+                Rect button = first.right(34);
+                line = first.before(42);
+                if (ui.iconButton(button, "message-circle", "Send a reaction")) {
+                    ui.open(new ReactionMenu(o, button));
+                }
+            }
+            String text = s.notice() != null ? s.notice() : "Hints and engine are off in games against people.";
+            ui.c.label(text, line.x(), line.y(), line.w(), line.h(), TextStyle.SMALL, s.notice() != null ? Theme.ACCENT : Theme.FAINT, Align.LEFT);
         }
         if (ui.button(second.column(0, 2, 8), s.playerSide() < 0 ? "Agree on a draw" : "Offer draw", "handshake", Ui.Kind.NORMAL, s.canOfferDraw())) {
             s.offerDraw();
@@ -263,9 +289,31 @@ public final class GameView {
         }
     }
 
+    /** Choice of the fixed phrases that players can send each other. */
+    private record ReactionMenu(OnlineSession session, Rect anchor) implements Ui.Overlay {
+        @Override
+        public Rect area(Ui ui) {
+            return new Rect(anchor.right() - 264, anchor.y() - 4 * 38 - 18, 264, 4 * 38 + 12);
+        }
+
+        @Override
+        public void render(Ui ui) {
+            Rect r = area(ui);
+            ui.c.shadow(r.x(), r.y() + 4, r.w(), r.h(), 10, 16, 0xA0000000);
+            ui.c.round(r.x(), r.y(), r.w(), r.h(), 10, Theme.RAISED);
+            Rect in = r.inset(8, 8);
+            for (int i = 0; i < Reactions.PHRASES.size(); i++) {
+                if (ui.button(in.row(i / 2, 32, 6).column(i % 2, 2, 6), Reactions.phrase(i), null, Ui.Kind.NORMAL)) {
+                    session.react(i);
+                    ui.close(this);
+                }
+            }
+        }
+    }
+
     private static void leave(GameSession s) {
-        if (s.game().size() < 2 && s.game().result() == GameResult.ONGOING && s.source() != dev.ultimatechess.core.library.GameRecord.Source.ONLINE_RANKED
-                && s.source() != dev.ultimatechess.core.library.GameRecord.Source.ONLINE_FRIENDLY) {
+        boolean remote = s instanceof OnlineSession || s instanceof DirectSession;
+        if (s.game().size() < 2 && s.game().result() == GameResult.ONGOING && !remote) {
             Chess.sessions().remove(s);
         } else {
             s.resign();

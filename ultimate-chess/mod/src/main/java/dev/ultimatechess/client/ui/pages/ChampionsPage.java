@@ -78,7 +78,7 @@ public final class ChampionsPage extends Page {
                 fen = null;
             }
         }
-        ui.title(area.before(320), "Play Against Champions", target != null ? "Choose an opponent for the " + target.kind().title.toLowerCase(java.util.Locale.ROOT) + "." : Champion.DISCLAIMER);
+        ui.title(fen == null ? area : area.before(320), "Play Against Champions", target != null ? "Choose an opponent for the " + target.kind().title.toLowerCase(java.util.Locale.ROOT) + "." : Champion.DISCLAIMER);
         Rect body = area.below(66);
         Rect list = body.left(Math.min(520, body.w() * 0.5f));
         Champion[] all = Champion.values();
@@ -91,12 +91,13 @@ public final class ChampionsPage extends Page {
                 scroll.offset = 0;
                 count();
             }
-            float e = Math.min(28, rowHeight * 0.27f);
-            emblem(c, ch, r.x() + 16 + e, r.cy(), e);
-            float x = r.x() + 28 + 2 * e;
-            c.textCentered(c.ellipsize(ch.fullName(), TextStyle.HEADING, r.right() - x - 8), x, r.cy() - 17, TextStyle.HEADING, Theme.TEXT);
-            c.textCentered(c.ellipsize(ch.nickname(), TextStyle.SMALL_STRONG, r.right() - x - 8), x, r.cy() + 3, TextStyle.SMALL_STRONG, ch.color());
-            c.textCentered(c.ellipsize(ch.title(), TextStyle.SMALL, r.right() - x - 8), x, r.cy() + 20, TextStyle.SMALL, Theme.MUTED);
+            float e = Math.min(25, rowHeight * 0.27f);
+            emblem(c, ch, r.x() + 12 + e, r.cy(), e);
+            float x = r.x() + 22 + 2 * e;
+            TextStyle name = TextStyle.HEADING.size(15);
+            c.textCentered(c.ellipsize(ch.fullName(), name, r.right() - x - 6), x, r.cy() - 17, name, Theme.TEXT);
+            c.textCentered(c.ellipsize(ch.nickname(), TextStyle.SMALL_STRONG, r.right() - x - 6), x, r.cy() + 3, TextStyle.SMALL_STRONG, ch.color());
+            c.textCentered(c.ellipsize(ch.title(), TextStyle.SMALL, r.right() - x - 6), x, r.cy() + 20, TextStyle.SMALL, Theme.MUTED);
         }
         details(ui, body.after(list.w() + 20), target);
     }

@@ -3,11 +3,19 @@ package dev.ultimatechess.client.world;
 import dev.ultimatechess.client.Chess;
 import dev.ultimatechess.client.Settings;
 import dev.ultimatechess.client.game.BoardSource;
+import dev.ultimatechess.client.game.DemoSource;
 import dev.ultimatechess.client.game.GameSession;
 import dev.ultimatechess.client.game.ReplaySource;
+import dev.ultimatechess.client.game.Sessions;
+import dev.ultimatechess.client.online.DirectSession;
+import dev.ultimatechess.client.online.OnlineSession;
 import dev.ultimatechess.client.sound.Sounds;
+import dev.ultimatechess.client.ui.Theme;
+import dev.ultimatechess.client.ui.Toasts;
 import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
+import dev.ultimatechess.core.direct.DirectMessage;
+import dev.ultimatechess.core.protocol.BoardInfo;
 import dev.ultimatechess.core.util.JsonFile;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -18,6 +26,7 @@ import java.util.Map;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -26,6 +35,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
@@ -37,6 +47,8 @@ import net.minecraft.world.phys.Vec3;
 /** All boards of the current world: remembers them, finds out what is pointed at and handles clicks. */
 public final class Boards {
     private static final int LIMIT = 24;
+    /** Start of the ids of boards that only exist for one direct game. */
+    private static final String DIRECT = "direct-";
 
     /** A board as it is written to {@code boards.json}. */
     private record Stored(String world, String dimension, String id, String kind, double x, double y, double z, float yaw, float size, String look) {
@@ -53,6 +65,8 @@ public final class Boards {
     private List<Stored> stored;
     private final List<WorldBoard> own = new ArrayList<>();
     private final Map<String, WorldBoard> remote = new HashMap<>();
+    /** Shared boards whose owner is on this Minecraft server. */
+    private final List<WorldBoard> present = new ArrayList<>();
     private final Map<WorldBoard, BoardPanel> panels = new HashMap<>();
     private final Placement placement = new Placement(this);
     private final Seat seat = new Seat();
@@ -61,6 +75,7 @@ public final class Boards {
     private Pointer pointer;
     private WorldBoard target;
     private BoardRenderer renderer;
+    private int ticks;
 
     public void initialize() {
         renderer = new BoardRenderer(this);
@@ -120,9 +135,10 @@ public final class Boards {
         placement.cancel();
         pointer = null;
         target = null;
-        Chess.sessions().closeAll();
+        Chess.sessions().leaveWorld();
         own.clear();
         remote.clear();
+        present.clear();
         panels.clear();
         level = null;
     }
@@ -144,7 +160,7 @@ public final class Boards {
     /** Boards to draw: one's own, shared ones and the preview while placing. */
     List<WorldBoard> shown() {
         List<WorldBoard> all = new ArrayList<>(own);
-        all.addAll(remote.values());
+        all.addAll(present);
         if (placement.ghost() != null) {
             all.add(placement.ghost());
         }
@@ -174,17 +190,215 @@ public final class Boards {
 
     /** Puts a new game on the chosen board, if there is one. */
     public void attachToTarget(GameSession s) {
-        if (target != null && own.contains(target)) {
-            attach(target, s);
+        if (target != null && shared(target.id()) == target) {
+            show(target, s);
         }
         target = null;
     }
 
-    public void attach(WorldBoard b, BoardSource s) {
-        if (b.source() instanceof GameSession old && old != s && !old.isOver()) {
-            old.close();
+    /** Boards of other players that are visible right now. */
+    public List<WorldBoard> present() {
+        return List.copyOf(present);
+    }
+
+    /** A board of this world by its id, one's own or a shared one; null when there is none. */
+    public WorldBoard shared(String id) {
+        for (WorldBoard b : own) {
+            if (b.id().equals(id)) {
+                return b;
+            }
         }
+        return id == null ? null : remote.get(id);
+    }
+
+    /** Shows a game on a board and ends the one that was there. */
+    public void show(WorldBoard b, BoardSource s) {
+        BoardSource old = b.source();
         b.setSource(s);
+        if (old instanceof GameSession g && g != s && g != Chess.sessions().current()) {
+            Chess.sessions().remove(g);
+        }
+        if (s instanceof GameSession g) {
+            Chess.sessions().add(g);
+        }
+    }
+
+    // ------------------------------------------------------------- sharing
+
+    private static boolean isValid(BoardInfo b) {
+        return b.kind() != null && Double.isFinite(b.x()) && Double.isFinite(b.y()) && Double.isFinite(b.z()) && Float.isFinite(b.yaw()) && Float.isFinite(b.scale())
+                && b.owner() != null && b.owner().length() <= 24;
+    }
+
+    /** Takes over the state of a shared board from the chess server. */
+    public void update(BoardInfo b, boolean mine) {
+        WorldBoard w = shared(b.id());
+        if (!isValid(b) || mine != (w == null ? mine : w.owner() == null) || mine && w == null) {
+            return;
+        }
+        if (!mine) {
+            BoardKind kind = BoardKind.of(b.kind());
+            Vec3 at = new Vec3(b.x(), b.y(), b.z());
+            float size = Math.max(1, Math.min(8, b.scale()));
+            BoardLook look = BoardLook.decode(b.look(), kind);
+            if (w == null) {
+                w = new WorldBoard(b.id(), kind, at, b.yaw(), size, look);
+                w.setOwner(b.owner());
+                w.motion.setup = PieceMotion.now();
+                remote.put(b.id(), w);
+                checkPresence();
+            } else if (!w.pos().equals(at) || w.yaw() != b.yaw() || w.size() != size) {
+                w.place(at, b.yaw(), size);
+            }
+            w.setLook(look);
+            demo(w, b.demo());
+        }
+        BoardInfo before = w.shared();
+        w.setShared(b);
+        String me = Chess.online().name();
+        int side = me.equals(b.seats()[0]) ? 0 : me.equals(b.seats()[1]) ? 1 : -1;
+        boolean offered = side >= 0 && b.offer() != null && b.offeredBy() == (side ^ 1) && (before == null || !b.offer().equals(before.offer()) || before.offeredBy() != b.offeredBy());
+        boolean joined = side >= 0 && b.seats()[side ^ 1] != null && (before == null || !b.seats()[side ^ 1].equals(before.seats()[side ^ 1]));
+        if (offered || joined) {
+            Sounds.NOTIFY.play();
+            String opponent = b.seats()[side ^ 1];
+            Toasts.show(offered ? "timer" : "armchair", opponent, offered ? "Proposes a game with " + b.offer().replaceAll("^0\\+0$", "no clock").replaceAll("^(\\d+)\\+", "$1 s + ") + "." : "Sat down at your board.", Theme.ACCENT);
+            if (seat.board() == w) {
+                TableScreen.offered(w);
+            }
+        }
+    }
+
+    private void demo(WorldBoard w, BoardInfo.Demo d) {
+        if (d == null || !d.isValid()) {
+            if (w.source() instanceof DemoSource) {
+                w.setSource(null);
+            }
+        } else if (w.source() instanceof DemoSource s) {
+            int before = s.game().size();
+            s.show(d);
+            if (s.game().size() == before + 1) {
+                Sessions.moveSound(s.game().positionAt(before), s.game().lastMove(), w.toWorld(0, w.surface(), 0));
+            }
+        } else if (!(w.source() instanceof GameSession g) || g.isOver()) {
+            show(w, new DemoSource(d));
+        }
+    }
+
+    public void removeShared(String id) {
+        WorldBoard w = remote.remove(id);
+        if (w != null) {
+            present.remove(w);
+            gone(w);
+        }
+        for (WorldBoard b : own) {
+            if (b.id().equals(id)) {
+                b.setShared(null);
+            }
+        }
+    }
+
+    private void gone(WorldBoard w) {
+        if (seat.board() == w) {
+            seat.stand();
+        }
+        BoardSource s = w.source();
+        w.setSource(null);
+        if (s instanceof GameSession g && g.playerSide() < 0) {
+            Chess.sessions().remove(g);
+        }
+        panels.remove(w);
+        if (target == w) {
+            target = null;
+        }
+    }
+
+    /** The connection to the chess server is gone, and with it the boards of others. */
+    public void clearShared() {
+        for (WorldBoard w : List.copyOf(remote.values())) {
+            if (w.shared() != null) {
+                remote.remove(w.id());
+                present.remove(w);
+                gone(w);
+            }
+        }
+        own.forEach(b -> b.setShared(null));
+    }
+
+    /** Shows the inviting player's board for a direct game; null when it stands too far away. */
+    public WorldBoard addDirect(String game, String owner, DirectMessage.Place p) {
+        Vec3 at = new Vec3(p.x(), p.y(), p.z());
+        LocalPlayer player = Minecraft.getInstance().player;
+        for (WorldBoard b : shown()) {
+            if (b.pos().distanceTo(at) < 0.5) {
+                return b;
+            }
+        }
+        if (player == null || player.position().distanceTo(at) > 24) {
+            return null;
+        }
+        BoardKind kind = BoardKind.of(p.kind());
+        WorldBoard w = new WorldBoard(DIRECT + game, kind, at, p.yaw(), Math.max(1, Math.min(8, p.size())), BoardLook.current(kind));
+        w.setOwner(owner);
+        w.motion.setup = PieceMotion.now();
+        remote.put(w.id(), w);
+        checkPresence();
+        return w;
+    }
+
+    /** Keeps the board of a direct game for the rematch. */
+    public void renameDirect(String game, String next) {
+        WorldBoard w = remote.remove(DIRECT + game);
+        if (w != null) {
+            remote.put(DIRECT + next, w);
+        }
+    }
+
+    public void removeDirect(String game) {
+        WorldBoard w = remote.remove(DIRECT + game);
+        if (w != null) {
+            present.remove(w);
+            gone(w);
+        }
+    }
+
+    /** Names of the Minecraft players who sit at a board, or null when that is unknown. */
+    private static String[] seated(WorldBoard b) {
+        if (b.shared() != null && (b.shared().seats()[0] != null || b.shared().seats()[1] != null)) {
+            return b.shared().seats();
+        }
+        return b.source() instanceof DirectSession d && !d.isOver() ? new String[]{d.name(0), d.name(1)} : null;
+    }
+
+    /** Name of the Minecraft account behind a name on the chess server, where guests carry a tilde. */
+    static String account(String name) {
+        return name != null && name.startsWith("~") ? name.substring(1) : name;
+    }
+
+    /** Shows only boards of players who really are on this Minecraft server. */
+    private void checkPresence() {
+        present.clear();
+        ClientPacketListener net = Minecraft.getInstance().getConnection();
+        for (WorldBoard w : remote.values()) {
+            if (net != null && net.getPlayerInfo(account(w.owner())) != null) {
+                present.add(w);
+            }
+        }
+    }
+
+    /** Frees seats this player has left without standing up properly. */
+    private void checkSeats(LocalPlayer p) {
+        String me = Chess.online().name();
+        for (WorldBoard b : shown()) {
+            BoardInfo s = b.shared();
+            if (s == null || !me.equals(s.seats()[0]) && !me.equals(s.seats()[1]) || b.source() instanceof GameSession g && !g.isOver()) {
+                continue;
+            }
+            boolean away = p.position().distanceTo(b.pos()) > 10 + b.size();
+            if (away || Chess.settings().sitDown && seat.board() != b) {
+                Chess.online().rooms().sit(b, -1);
+            }
+        }
     }
 
     public WorldBoard boardOf(BoardSource s) {
@@ -229,6 +443,7 @@ public final class Boards {
         b.motion.setup = PieceMotion.now();
         own.add(b);
         save();
+        Chess.online().rooms().publish(b);
     }
 
     /** Puts up a board without the placement mode, used by commands and tests. */
@@ -240,13 +455,16 @@ public final class Boards {
 
     void changed(WorldBoard b) {
         save();
+        Chess.online().rooms().publish(b);
     }
 
     public void remove(WorldBoard b) {
         if (seat.board() == b) {
             seat.stand();
         }
-        if (own.remove(b)) {
+        if (own.contains(b)) {
+            Chess.online().rooms().unpublish(b);
+            own.remove(b);
             if (b.source() instanceof GameSession s) {
                 b.setSource(null);
                 if (s != Chess.sessions().current()) {
@@ -269,6 +487,7 @@ public final class Boards {
         shown().forEach(WorldBoard::invalidate);
         if (level != null) {
             save();
+            own.forEach(Chess.online().rooms()::publish);
         }
     }
 
@@ -282,6 +501,12 @@ public final class Boards {
             return;
         }
         seat.tick(mc);
+        if (++ticks % 20 == 0 && mc.player != null) {
+            checkPresence();
+            if (Chess.online().rooms().isShared()) {
+                checkSeats(mc.player);
+            }
+        }
         for (WorldBoard b : own) {
             if (b.source() instanceof ReplaySource r) {
                 r.tick();
@@ -609,11 +834,40 @@ public final class Boards {
     // --------------------------------------------------------------- seats
 
     public void sit(WorldBoard b, int side) {
+        GameSession game = b.source() instanceof GameSession g ? g : null;
+        boolean running = game != null && !game.isOver();
+        if (running && game.playerSide() >= 0) {
+            side = game.playerSide();
+        }
+        if (b.shared() != null && Chess.online().isOnline()) {
+            if (running && game instanceof OnlineSession o && o.isSpectator() || b.owner() != null && b.source() instanceof DemoSource) {
+                Toasts.show("eye", "This board is in use", "You can watch the game from here.", Theme.MUTED);
+                return;
+            }
+            if (!running) {
+                String me = Chess.online().name();
+                String[] seats = b.shared().seats();
+                if (seats[side] != null && !seats[side].equals(me)) {
+                    side ^= 1;
+                }
+                if (seats[side] != null && !seats[side].equals(me)) {
+                    Toasts.show("armchair", "Both seats are taken", "You can watch the game from here.", Theme.MUTED);
+                    return;
+                }
+                if (!me.equals(seats[side])) {
+                    Chess.online().rooms().sit(b, side);
+                }
+            }
+        }
         if (Chess.settings().sitDown) {
             seat.sit(b, side);
         }
-        if (b.source() instanceof GameSession s) {
-            Chess.sessions().focus(s);
+        if (game != null) {
+            Chess.sessions().focus(game);
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (b.source() == null && mc.screen == null && b.kind() != BoardKind.CHESS_COM) {
+            mc.setScreen(new TableScreen(b));
         }
     }
 
@@ -627,11 +881,26 @@ public final class Boards {
 
     /** Puts the avatar of a seated player on the stool. */
     public void pose(Avatar avatar, AvatarRenderState state) {
-        WorldBoard b = seat.board();
-        if (b == null || avatar != Minecraft.getInstance().player) {
+        if (avatar == Minecraft.getInstance().player) {
+            if (seat.board() != null) {
+                sitOn(seat.board(), seat.side(), state);
+            }
             return;
         }
-        sitOn(b, seat.side(), state);
+        if (!(avatar instanceof Player p) || p.walkAnimation.speed() > 0.1f) {
+            return;
+        }
+        String name = p.getGameProfile().name();
+        for (int i = 0; i < own.size() + present.size(); i++) {
+            WorldBoard b = i < own.size() ? own.get(i) : present.get(i - own.size());
+            String[] s = seated(b);
+            for (int side = 0; s != null && side < 2; side++) {
+                if (name.equals(account(s[side])) && avatar.position().distanceTo(b.pos()) < 9 + b.size()) {
+                    sitOn(b, side, state);
+                    return;
+                }
+            }
+        }
     }
 
     private static void sitOn(WorldBoard b, int side, AvatarRenderState state) {

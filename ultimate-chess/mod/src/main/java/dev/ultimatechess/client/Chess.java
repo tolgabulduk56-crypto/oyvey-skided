@@ -2,6 +2,8 @@ package dev.ultimatechess.client;
 
 import dev.ultimatechess.client.game.Reviews;
 import dev.ultimatechess.client.game.Sessions;
+import dev.ultimatechess.client.online.DirectLink;
+import dev.ultimatechess.client.online.Online;
 import dev.ultimatechess.client.world.Boards;
 import dev.ultimatechess.core.chesscom.ChessComClient;
 import dev.ultimatechess.core.coach.CoachProfile;
@@ -34,6 +36,8 @@ public final class Chess {
     private static final Sessions SESSIONS = new Sessions();
     private static final Reviews REVIEWS = new Reviews();
     private static final Boards BOARDS = new Boards();
+    private static final Online ONLINE = new Online();
+    private static final DirectLink DIRECT = new DirectLink();
 
     private Chess() {
     }
@@ -151,6 +155,16 @@ public final class Chess {
         return BOARDS;
     }
 
+    /** Connection to a chess server. */
+    public static Online online() {
+        return ONLINE;
+    }
+
+    /** Games with players of the same Minecraft server, without a chess server. */
+    public static DirectLink direct() {
+        return DIRECT;
+    }
+
     public static String playerName() {
         return Minecraft.getInstance().getUser().getName();
     }
@@ -161,6 +175,7 @@ public final class Chess {
     }
 
     static synchronized void shutdown() {
+        ONLINE.close();
         if (engine != null) {
             engine.close();
         }
