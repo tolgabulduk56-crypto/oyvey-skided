@@ -22,6 +22,8 @@ import dev.ultimatechess.core.training.DrillSession;
 
 /** Checkmates and endgames that are played out against the engine at full strength. */
 final class DrillView {
+    /** Depth that has to confirm that a position is no longer good enough. */
+    private static final int PROOF_DEPTH = 30;
     private final BoardView board = new BoardView();
     private final Ui.Scroll scroll = new Ui.Scroll();
     private DrillSession session;
@@ -117,13 +119,21 @@ final class DrillView {
             judged(s, null);
             return;
         }
-        job = Chess.engine().search(SearchRequest.of(LiveAnalysis.prefix(s.game(), s.game().size()), 18, 700, 1), null);
+        search(s, 18, 700);
+    }
+
+    private void search(DrillSession s, int depth, long millis) {
+        job = Chess.engine().search(SearchRequest.of(LiveAnalysis.prefix(s.game(), s.game().size()), depth, millis, 1), null);
         job.future().whenComplete((r, error) -> Chess.onClient(() -> {
             if (s != session) {
                 return;
             }
             job = null;
             if (r == null || r.bestMove() == Move.NONE) {
+                return;
+            }
+            if (depth < PROOF_DEPTH && s.wouldFail(r.score().negate())) {
+                search(s, PROOF_DEPTH, 3000);
                 return;
             }
             Position before = s.game().position().copy();
@@ -134,9 +144,7 @@ final class DrillView {
     }
 
     private static void judged(DrillSession s, SearchResult r) {
-        // On a busy computer a search can be too shallow to call a position lost.
-        boolean unsure = r == null || r.depth() < 12 && r.score().value() > -120;
-        DrillSession.Status st = s.judge(unsure ? null : r.score().negate());
+        DrillSession.Status st = s.judge(r == null ? null : r.score().negate());
         if (st == DrillSession.Status.SUCCESS) {
             Sounds.WIN.play(0.8f, 1);
             Chess.puzzles().recordDrill(s.drill().id(), s.movesPlayed());

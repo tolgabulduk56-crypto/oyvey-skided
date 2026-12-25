@@ -12,6 +12,7 @@ import dev.ultimatechess.core.engine.SearchResult;
 import dev.ultimatechess.core.engine.See;
 import dev.ultimatechess.core.opening.OpeningBook;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,7 @@ public final class GameAnalyzer {
     private static final double ONLY_MOVE_GAP = 0.15;
     private static final int LINES = 3;
     private static final int CP_CAP = 1000;
+    private static final SearchResult NOTHING = new SearchResult(List.of(), 0, 0);
 
     private GameAnalyzer() {
     }
@@ -74,25 +76,23 @@ public final class GameAnalyzer {
         List<Integer> moves = game.moves();
         SearchResult[] searches = new SearchResult[n + 1];
         Score[] scores = new Score[n + 1]; // side to move
-        Position p = Position.fromFen(game.startFen());
         engine.newGame();
-        for (int i = 0; i <= n; i++) {
+        // From the last position to the first one: what the engine learned about the rest of the game is still
+        // in its hash table, so it does not overlook the point of a move that was played later.
+        for (int i = n; i >= 0; i--) {
             if (cancelled != null && cancelled.getAsBoolean()) {
                 throw new CancellationException();
             }
-            Score terminal = terminalScore(p, i == n ? game : null);
+            Score terminal = terminalScore(game.positionAt(i), i == n ? game : null);
             if (terminal != null) {
-                searches[i] = new SearchResult(List.of(), 0, 0);
+                searches[i] = NOTHING;
                 scores[i] = terminal;
             } else {
                 searches[i] = engine.search(new SearchRequest(game.startFen(), moves.subList(0, i), quality.depth, quality.timeMillis, 0, LINES), null);
-                scores[i] = searches[i].score();
+                scores[i] = i == n ? searches[i].score() : backUp(searches[i], moves.get(i), scores[i + 1]);
             }
             if (progress != null) {
-                progress.accept((i + 1.0) / (n + 1));
-            }
-            if (i < n) {
-                p.make(moves.get(i));
+                progress.accept((n - i + 1.0) / (n + 1));
             }
         }
         if (cancelled != null && cancelled.getAsBoolean()) {
@@ -125,28 +125,45 @@ public final class GameAnalyzer {
         }
         List<Integer> moves = game.moves();
         Position before = game.positionAt(n - 1);
-        SearchResult first = engine.search(new SearchRequest(game.startFen(), moves.subList(0, n - 1), quality.depth, quality.timeMillis, 0, LINES), null);
         Score terminal = terminalScore(game.position(), game);
-        SearchResult second = terminal != null ? new SearchResult(List.of(), 0, 0)
+        SearchResult after = terminal != null ? NOTHING
                 : engine.search(new SearchRequest(game.startFen(), moves, quality.depth, quality.timeMillis, 0, 1), null);
+        SearchResult first = engine.search(new SearchRequest(game.startFen(), moves.subList(0, n - 1), quality.depth, quality.timeMillis, 0, LINES), null);
         boolean inBook = game.isStandardStart() && OpeningBook.get().isBook(before);
-        return review(game, n - 1, before, first, first.score(), second, terminal != null ? terminal : second.score(),
+        return review(game, n - 1, before, first, after, terminal != null ? terminal : after.score(),
                 GamePhase.of(before), inBook, null);
     }
 
-    private static MoveReview review(ChessGame game, int ply, Position p, SearchResult search, Score best, SearchResult next, Score nextScore,
+    /**
+     * The best score known for a position. The look at the next position says more about the move that was
+     * played than the search one move earlier, so its score replaces the one of that move, as in a minimax tree.
+     */
+    private static Score backUp(SearchResult search, int move, Score next) {
+        Score played = afterMove(next);
+        Score other = bestOther(search, move);
+        return other == null || played.value() >= other.value() ? played : other;
+    }
+
+    /** Score of the best line that starts with another move, or null. */
+    private static Score bestOther(SearchResult search, int move) {
+        for (SearchResult.Line l : search.lines()) {
+            if (l.firstMove() != move) {
+                return l.score();
+            }
+        }
+        return null;
+    }
+
+    private static MoveReview review(ChessGame game, int ply, Position p, SearchResult search, SearchResult next, Score nextScore,
                                      GamePhase phase, boolean inBook, MoveReview previous) {
         OpeningBook book = OpeningBook.get();
         int move = game.plies().get(ply).move();
         Score played = afterMove(nextScore);
-        int bestMove = search.bestMove() == Move.NONE ? move : search.bestMove();
-        boolean isBest = move == bestMove;
-        if (isBest) {
-            // The deeper look after the move may disagree slightly; trust the better informed value.
-            best = played;
-        } else if (played.value() > best.value()) {
-            played = best;
-        }
+        Score other = bestOther(search, move);
+        // Following the engine's first choice is never wrong, even when a later look likes it a little less.
+        boolean isBest = other == null || move == search.bestMove() || played.value() >= other.value();
+        Score best = isBest ? played : other;
+        int bestMove = isBest ? move : search.bestMove();
         double winBest = WinProbability.of(best);
         double winPlayed = WinProbability.of(played);
         double loss = Math.max(0, winBest - winPlayed);
@@ -156,17 +173,32 @@ public final class GameAnalyzer {
         Position after = p.copy();
         after.make(move);
         OpeningBook.Opening opening = inBook ? book.at(after) : null;
-        MoveClass type = classify(p, after, move, search, best, played, loss, isBest, forced, inBook && book.isBook(after), previous);
+        MoveClass type = classify(p, after, move, other, best, played, loss, isBest, forced, inBook && book.isBook(after), previous);
         boolean critical = !forced && (type == MoveClass.BRILLIANT || type == MoveClass.GREAT || type.isSerious());
+        List<Integer> continuation = new ArrayList<>(List.of(move));
+        if (!next.lines().isEmpty()) {
+            continuation.addAll(next.lines().get(0).moves());
+        }
+        MoveReview.Alternative own = new MoveReview.Alternative(played, trim(continuation, 10));
         List<MoveReview.Alternative> alternatives = new ArrayList<>();
+        if (isBest) {
+            alternatives.add(own);
+        }
         for (SearchResult.Line l : search.lines()) {
-            alternatives.add(new MoveReview.Alternative(l.score(), trim(l.moves(), 10)));
+            if (l.firstMove() != move) {
+                alternatives.add(new MoveReview.Alternative(l.score(), trim(l.moves(), 10)));
+            } else if (!isBest) {
+                alternatives.add(own);
+            }
+        }
+        if (!isBest) {
+            alternatives.sort(Comparator.comparingInt(a -> -a.score().value()));
         }
         return new MoveReview(ply, move, game.plies().get(ply).san(), p.sideToMove(), type, best, played, winBest, winPlayed,
                 cpLoss, WinProbability.moveAccuracy(winBest, winPlayed), bestMove, San.format(p, bestMove),
-                search.lines().isEmpty() ? List.of(move) : trim(search.lines().get(0).moves(), 12),
+                trim(isBest ? continuation : search.lines().get(0).moves(), 12),
                 next.lines().isEmpty() ? List.of() : trim(next.lines().get(0).moves(), 12),
-                alternatives, phase, forced, critical, opening == null ? null : opening.name());
+                trim(alternatives, LINES), phase, forced, critical, opening == null ? null : opening.name());
     }
 
     private static GameReport build(ChessGame game, String engine, int depth, SearchResult[] searches, Score[] scores) {
@@ -179,7 +211,7 @@ public final class GameAnalyzer {
         boolean inBook = game.isStandardStart();
         MoveReview previous = null;
         for (int i = 0; i < game.size(); i++) {
-            previous = review(game, i, p, searches[i], scores[i], searches[i + 1], scores[i + 1], phases[i], inBook, previous);
+            previous = review(game, i, p, searches[i], searches[i + 1], scores[i + 1], phases[i], inBook, previous);
             reviews.add(previous);
             p.make(previous.move());
             inBook &= book.isBook(p);
@@ -192,7 +224,7 @@ public final class GameAnalyzer {
                 opening == null ? "" : opening.eco(), opening == null ? "" : opening.name());
     }
 
-    private static List<Integer> trim(List<Integer> line, int max) {
+    private static <T> List<T> trim(List<T> line, int max) {
         return List.copyOf(line.size() > max ? line.subList(0, max) : line);
     }
 
@@ -206,7 +238,7 @@ public final class GameAnalyzer {
         return Math.max(-CP_CAP, Math.min(CP_CAP, s.value()));
     }
 
-    static MoveClass classify(Position before, Position after, int move, SearchResult search, Score best, Score played,
+    private static MoveClass classify(Position before, Position after, int move, Score other, Score best, Score played,
                               double loss, boolean isBest, boolean forced, boolean inBook, MoveReview previous) {
         if (inBook && loss < INACCURACY_LIMIT) {
             return MoveClass.BOOK;
@@ -216,8 +248,7 @@ public final class GameAnalyzer {
         }
         double winPlayed = WinProbability.of(played);
         double winBest = WinProbability.of(best);
-        double second = search.lines().size() > 1 ? WinProbability.of(search.lines().get(1).score()) : 0;
-        double alternative = isBest ? second : WinProbability.of(search.score());
+        double alternative = other == null ? 0 : WinProbability.of(other);
 
         if (loss < EXCELLENT_LIMIT && winPlayed >= 0.45 && alternative < 0.97
                 && offeredMaterial(before, after, move) >= 200) {
@@ -226,7 +257,7 @@ public final class GameAnalyzer {
         if (isBest) {
             boolean recapture = before.historySize() > 0 && before.isCapture(move)
                     && Move.to(before.lastMove()) == Move.to(move) && See.evaluate(before, move) >= 0;
-            boolean onlyMove = search.lines().size() > 1 && winBest - second >= ONLY_MOVE_GAP && winBest >= 0.35 && second < 0.85;
+            boolean onlyMove = other != null && winBest - alternative >= ONLY_MOVE_GAP && winBest >= 0.35 && alternative < 0.85;
             boolean trivial = recapture || isObviousCapture(before, move) || after.isCheckmate();
             return onlyMove && !trivial ? MoveClass.GREAT : MoveClass.BEST;
         }

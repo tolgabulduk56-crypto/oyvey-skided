@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ultimatechess.core.chess.ChessGame;
+import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.engine.EngineService;
 import dev.ultimatechess.core.engine.Score;
@@ -44,13 +45,19 @@ class TrainingTest {
                 Drill d = Drill.ALL.stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow();
                 DrillSession session = new DrillSession(d);
                 ChessGame g = session.game();
+                StringBuilder log = new StringBuilder();
                 while (session.status() == DrillSession.Status.RUNNING) {
-                    SearchResult r = s.search(SearchRequest.of(g, 16, 3000, 1), null).future().get(20, TimeUnit.SECONDS);
+                    boolean player = g.sideToMove() == d.side();
+                    SearchResult r = s.search(SearchRequest.of(g, player ? 24 : 16, 3000, 1), null).future().get(20, TimeUnit.SECONDS);
+                    if (!player && session.wouldFail(r.score().negate())) {
+                        r = s.search(SearchRequest.of(g, 30, 3000, 1), null).future().get(20, TimeUnit.SECONDS);
+                    }
                     Score own = g.sideToMove() == d.side() ? r.score() : r.score().negate();
+                    log.append(Move.uci(r.bestMove())).append(" ").append(r.score()).append(" d").append(r.depth()).append("; ");
                     g.play(r.bestMove());
                     session.judge(g.sideToMove() == d.side() ? own : null);
                 }
-                assertEquals(DrillSession.Status.SUCCESS, session.status(), id + ": " + session.message() + " after " + session.movesPlayed());
+                assertEquals(DrillSession.Status.SUCCESS, session.status(), id + ": " + session.message() + " after " + session.movesPlayed() + " with " + s.engineName() + ", " + log);
             }
         }
     }

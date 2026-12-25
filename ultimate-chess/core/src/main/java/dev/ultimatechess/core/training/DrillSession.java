@@ -43,6 +43,14 @@ public final class DrillSession {
     }
 
     /**
+     * Whether this evaluation would end the drill as a failure. Endgames are full of positions a short search
+     * misjudges, so callers should look deeper before they pass such a score to {@link #judge}.
+     */
+    public boolean wouldFail(Score evaluation) {
+        return !game.isOver() && evaluation.value() < (drill.goal() == Drill.Goal.DRAW ? -300 : 120);
+    }
+
+    /**
      * Updates the verdict after a full move.
      *
      * @param evaluation engine score from the player's point of view, or null when not available
@@ -58,14 +66,11 @@ public final class DrillSession {
             return end(Status.FAILED, drawn ? "Draw " + game.reason().text() + ". The win slipped away." : "Checkmated.");
         }
         if (evaluation != null) {
-            int value = evaluation.value();
-            if (drill.goal() == Drill.Goal.DRAW) {
-                if (value < -300) {
-                    return end(Status.FAILED, "This position is lost now. Try again and watch the key idea.");
-                }
-            } else if (value < 120) {
-                return end(Status.FAILED, "This position is no longer winning. Try again.");
-            } else if (drill.goal() == Drill.Goal.WIN && hasOverwhelmingMaterial(us) && value > 400) {
+            if (wouldFail(evaluation)) {
+                return end(Status.FAILED, drill.goal() == Drill.Goal.DRAW ? "This position is lost now. Try again and watch the key idea."
+                        : "This position is no longer winning. Try again.");
+            }
+            if (drill.goal() == Drill.Goal.WIN && hasOverwhelmingMaterial(us) && evaluation.value() > 400) {
                 return end(Status.SUCCESS, "The position is completely winning. Well done!");
             }
         }
