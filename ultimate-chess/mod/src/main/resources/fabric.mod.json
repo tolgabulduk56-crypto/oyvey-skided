@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "ultimatechess",
+  "version": "${version}",
+  "name": "Ultimate Chess",
+  "description": "A complete client-side chess ecosystem: physical 3D boards, AI champions, free game review, coaching, puzzles, ranked online play and Chess.com replays.",
+  "authors": ["Ultimate Chess contributors"],
+  "license": "MIT",
+  "icon": "assets/ultimatechess/icon.png",
+  "environment": "client",
+  "accessWidener": "ultimatechess.accesswidener",
+  "entrypoints": {
+    "client": ["dev.ultimatechess.client.UltimateChess"]
+  },
+  "mixins": ["ultimatechess.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=21"
+  }
+}

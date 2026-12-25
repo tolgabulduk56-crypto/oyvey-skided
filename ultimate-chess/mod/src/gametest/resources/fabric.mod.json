@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "ultimatechess-test",
+  "version": "1.0.0",
+  "name": "Ultimate Chess client tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.ultimatechess.gametest.ChessClientGameTest"]
+  },
+  "depends": { "ultimatechess": "*" }
+}

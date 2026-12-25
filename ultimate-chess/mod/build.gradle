@@ -1,0 +1,57 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+base {
+    archivesName = rootProject.archives_base_name + '-mc' + rootProject.minecraft_version
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/ultimatechess.accesswidener')
+    mods {
+        ultimatechess {
+            sourceSet sourceSets.main
+            sourceSet project(':core').sourceSets.main
+            sourceSet project(':server').sourceSets.main
+        }
+    }
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'ultimatechess-test'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
+evaluationDependsOn(':core')
+evaluationDependsOn(':server')
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    implementation project(':core')
+    implementation(project(':server')) { transitive = false }
+    // Lets a player host a private online server from inside the game (slf4j is provided by Minecraft).
+    include(implementation("org.java-websocket:Java-WebSocket:${java_websocket_version}") { transitive = false })
+}
+
+processResources {
+    def props = [version: project.version, minecraft_version: rootProject.minecraft_version, loader_version: rootProject.loader_version]
+    inputs.properties props
+    filesMatching('fabric.mod.json') { expand props }
+}
+
+jar {
+    // The core library and the embeddable server live in the same JAR as the mod.
+    from project(':core').sourceSets.main.output
+    from project(':server').sourceSets.main.output
+    dependsOn ':core:classes', ':server:classes'
+    from(rootProject.file('LICENSE')) { rename { "LICENSE_ultimate-chess" } }
+}

@@ -1,0 +1,20 @@
+// Pure Java chess library: rules, notation, engines, analysis, coaching, ratings, protocol.
+// It has no Minecraft dependency, so it is shared by the mod and by the online server.
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    compileOnly "com.google.code.gson:gson:${gson_version}"   // Minecraft ships Gson; the server bundles it
+
+    testImplementation "com.google.code.gson:gson:${gson_version}"
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    testLogging { events 'failed' }
+}
