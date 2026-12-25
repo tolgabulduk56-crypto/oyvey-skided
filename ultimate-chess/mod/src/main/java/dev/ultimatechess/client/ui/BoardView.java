@@ -2,6 +2,7 @@ package dev.ultimatechess.client.ui;
 
 import dev.ultimatechess.client.Chess;
 import dev.ultimatechess.client.Settings;
+import dev.ultimatechess.client.game.PieceChanges;
 import dev.ultimatechess.client.gfx.Align;
 import dev.ultimatechess.client.gfx.Canvas;
 import dev.ultimatechess.client.gfx.Colors;
@@ -12,6 +13,7 @@ import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.chess.Squares;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -155,36 +157,17 @@ public final class BoardView {
 
     /** Compares the position with the one drawn before and starts sliding pieces that moved. */
     private void track(Ui ui, Position pos, Settings set) {
-        int[] now = new int[64];
-        for (int s = 0; s < 64; s++) {
-            now[s] = pos.at(s);
-        }
+        int[] now = PieceChanges.squares(pos);
         if (shown == null) {
             shown = now;
             return;
         }
-        if (!java.util.Arrays.equals(shown, now)) {
+        if (!Arrays.equals(shown, now)) {
             slides.clear();
-            boolean[] used = new boolean[64];
-            int changes = 0;
-            for (int s = 0; s < 64; s++) {
-                if (now[s] != 0 && now[s] != shown[s]) {
-                    changes++;
-                    int from = source(shown, now, used, s, now[s]);
-                    if (from < 0 && Position.typeOf(now[s]) != Position.PAWN) {
-                        // A promoted piece starts as a pawn, and a pawn returns when a promotion is taken back.
-                        from = source(shown, now, used, s, Position.piece(Position.colorOf(now[s]), Position.PAWN));
-                    }
-                    if (from >= 0) {
-                        used[from] = true;
-                        if (s != dropped) {
-                            slides.add(new Slide(now[s], from, s, ui.time()));
-                        }
-                    }
+            for (PieceChanges.Slide s : PieceChanges.between(shown, now).slides()) {
+                if (s.to() != dropped) {
+                    slides.add(new Slide(s.piece(), s.from(), s.to(), ui.time()));
                 }
-            }
-            if (changes > 4) {
-                slides.clear();
             }
             dropped = -1;
             shown = now;
@@ -194,16 +177,6 @@ public final class BoardView {
         }
         float duration = set.animationMillis / 1000;
         slides.removeIf(s -> ui.time() - s.start >= duration);
-    }
-
-    private static int source(int[] before, int[] now, boolean[] used, int target, int piece) {
-        int best = -1;
-        for (int s = 0; s < 64; s++) {
-            if (before[s] == piece && now[s] != piece && !used[s] && (best < 0 || Squares.distance(s, target) < Squares.distance(best, target))) {
-                best = s;
-            }
-        }
-        return best;
     }
 
     private int input(Ui ui, Rect board, Position pos, Options o, Settings set) {

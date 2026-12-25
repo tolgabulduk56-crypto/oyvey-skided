@@ -8,4 +8,12 @@ public final class Navigation {
     public static void review(String recordId) {
         ChessScreen.open(Section.PLAY);
     }
+
+    public static void champions() {
+        ChessScreen.open(Section.CHAMPIONS);
+    }
+
+    public static void invite() {
+        ChessScreen.open(Section.PLAY);
+    }
 }

@@ -76,7 +76,7 @@ public final class GameView {
         o.last(ply == 0 ? Move.NONE : g.plies().get(ply - 1).move());
         o.movable(atEnd && s.controls(Position.WHITE), atEnd && s.controls(Position.BLACK));
         MoveReview review = coach.review();
-        if (atEnd && help && review != null && review.ply() == g.size()) {
+        if (atEnd && help && review != null && review.ply() == g.size() - 1) {
             o.badge = review.type();
             o.badgeSquare = Move.to(review.move());
         }

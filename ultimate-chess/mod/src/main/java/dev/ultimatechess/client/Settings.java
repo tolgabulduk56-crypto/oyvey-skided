@@ -18,6 +18,7 @@ public final class Settings {
     // Boards in the world
     public WoodType wood = WoodType.WALNUT;
     public PieceStyle pieceStyle = PieceStyle.STAUNTON;
+    public PieceStyle electricStyle = PieceStyle.MODERN;
     public String whiteColor = "#F0DDB6";
     public String blackColor = "#4A3024";
     public String glowColor = "#38D6FF";
@@ -70,6 +71,7 @@ public final class Settings {
         pieceArt = pieceArt == null ? d.pieceArt : pieceArt;
         wood = wood == null ? d.wood : wood;
         pieceStyle = pieceStyle == null ? d.pieceStyle : pieceStyle;
+        electricStyle = electricStyle == null ? d.electricStyle : electricStyle;
         quality = quality == null ? d.quality : quality;
         coachLevel = coachLevel == null ? d.coachLevel : coachLevel;
         whiteColor = whiteColor == null ? d.whiteColor : whiteColor;

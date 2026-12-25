@@ -1,11 +1,13 @@
 package dev.ultimatechess.client.ui;
 
+import dev.ultimatechess.client.ui.pages.ChampionsPage;
 import dev.ultimatechess.client.ui.pages.PlayPage;
 import java.util.function.Supplier;
 
 /** Entries of the sidebar. */
 public enum Section {
-    PLAY("Play Chess", "swords", PlayPage::new);
+    PLAY("Play Chess", "swords", PlayPage::new),
+    CHAMPIONS("Champions", "crown", ChampionsPage::new);
 
     public final String title;
     public final String icon;

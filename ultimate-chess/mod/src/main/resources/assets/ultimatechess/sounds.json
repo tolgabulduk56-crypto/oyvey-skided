@@ -1,0 +1,87 @@
+{
+  "capture": {
+    "sounds": [
+      "ultimatechess:capture"
+    ]
+  },
+  "castle": {
+    "sounds": [
+      "ultimatechess:castle"
+    ]
+  },
+  "check": {
+    "sounds": [
+      "ultimatechess:check"
+    ]
+  },
+  "click": {
+    "sounds": [
+      "ultimatechess:click"
+    ]
+  },
+  "correct": {
+    "sounds": [
+      "ultimatechess:correct"
+    ]
+  },
+  "draw": {
+    "sounds": [
+      "ultimatechess:draw"
+    ]
+  },
+  "illegal": {
+    "sounds": [
+      "ultimatechess:illegal"
+    ]
+  },
+  "loss": {
+    "sounds": [
+      "ultimatechess:loss"
+    ]
+  },
+  "low_time": {
+    "sounds": [
+      "ultimatechess:low_time"
+    ]
+  },
+  "move": {
+    "sounds": [
+      "ultimatechess:move"
+    ]
+  },
+  "notify": {
+    "sounds": [
+      "ultimatechess:notify"
+    ]
+  },
+  "promote": {
+    "sounds": [
+      "ultimatechess:promote"
+    ]
+  },
+  "pulse": {
+    "sounds": [
+      "ultimatechess:pulse"
+    ]
+  },
+  "sit": {
+    "sounds": [
+      "ultimatechess:sit"
+    ]
+  },
+  "start": {
+    "sounds": [
+      "ultimatechess:start"
+    ]
+  },
+  "win": {
+    "sounds": [
+      "ultimatechess:win"
+    ]
+  },
+  "wrong": {
+    "sounds": [
+      "ultimatechess:wrong"
+    ]
+  }
+}
