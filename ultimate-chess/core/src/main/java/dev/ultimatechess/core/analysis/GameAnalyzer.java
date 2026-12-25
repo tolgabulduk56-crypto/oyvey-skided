@@ -113,6 +113,62 @@ public final class GameAnalyzer {
         return ruleDraw ? Score.EQUAL : null;
     }
 
+    /**
+     * Judges only the last move of a running game; used for live coaching against the AI.
+     *
+     * @return null when no move has been played yet
+     */
+    public static MoveReview reviewLastMove(ChessGame game, ChessEngine engine, Quality quality) {
+        int n = game.size();
+        if (n == 0) {
+            return null;
+        }
+        List<Integer> moves = game.moves();
+        Position before = game.positionAt(n - 1);
+        SearchResult first = engine.search(new SearchRequest(game.startFen(), moves.subList(0, n - 1), quality.depth, quality.timeMillis, 0, LINES), null);
+        Score terminal = terminalScore(game.position(), game);
+        SearchResult second = terminal != null ? new SearchResult(List.of(), 0, 0)
+                : engine.search(new SearchRequest(game.startFen(), moves, quality.depth, quality.timeMillis, 0, 1), null);
+        boolean inBook = game.isStandardStart() && OpeningBook.get().isBook(before);
+        return review(game, n - 1, before, first, first.score(), second, terminal != null ? terminal : second.score(),
+                GamePhase.of(before), inBook, null);
+    }
+
+    private static MoveReview review(ChessGame game, int ply, Position p, SearchResult search, Score best, SearchResult next, Score nextScore,
+                                     GamePhase phase, boolean inBook, MoveReview previous) {
+        OpeningBook book = OpeningBook.get();
+        int move = game.plies().get(ply).move();
+        Score played = afterMove(nextScore);
+        int bestMove = search.bestMove() == Move.NONE ? move : search.bestMove();
+        boolean isBest = move == bestMove;
+        if (isBest) {
+            // The deeper look after the move may disagree slightly; trust the better informed value.
+            best = played;
+        } else if (played.value() > best.value()) {
+            played = best;
+        }
+        double winBest = WinProbability.of(best);
+        double winPlayed = WinProbability.of(played);
+        double loss = Math.max(0, winBest - winPlayed);
+        int cpLoss = Math.max(0, cap(best) - cap(played));
+        boolean forced = p.legalMoves().length == 1;
+
+        Position after = p.copy();
+        after.make(move);
+        OpeningBook.Opening opening = inBook ? book.at(after) : null;
+        MoveClass type = classify(p, after, move, search, best, played, loss, isBest, forced, inBook && book.isBook(after), previous);
+        boolean critical = !forced && (type == MoveClass.BRILLIANT || type == MoveClass.GREAT || type.isSerious());
+        List<MoveReview.Alternative> alternatives = new ArrayList<>();
+        for (SearchResult.Line l : search.lines()) {
+            alternatives.add(new MoveReview.Alternative(l.score(), trim(l.moves(), 10)));
+        }
+        return new MoveReview(ply, move, game.plies().get(ply).san(), p.sideToMove(), type, best, played, winBest, winPlayed,
+                cpLoss, WinProbability.moveAccuracy(winBest, winPlayed), bestMove, San.format(p, bestMove),
+                search.lines().isEmpty() ? List.of(move) : trim(search.lines().get(0).moves(), 12),
+                next.lines().isEmpty() ? List.of() : trim(next.lines().get(0).moves(), 12),
+                alternatives, phase, forced, critical, opening == null ? null : opening.name());
+    }
+
     private static GameReport build(ChessGame game, String engine, int depth, SearchResult[] searches, Score[] scores) {
         OpeningBook book = OpeningBook.get();
         GamePhase[] phases = GamePhase.split(game);
@@ -123,44 +179,10 @@ public final class GameAnalyzer {
         boolean inBook = game.isStandardStart();
         MoveReview previous = null;
         for (int i = 0; i < game.size(); i++) {
-            int move = game.plies().get(i).move();
-            int side = p.sideToMove();
-            SearchResult search = searches[i];
-            Score best = scores[i];
-            Score played = afterMove(scores[i + 1]);
-            int bestMove = search.bestMove() == Move.NONE ? move : search.bestMove();
-            boolean isBest = move == bestMove;
-            if (isBest) {
-                // The deeper look after the move may disagree slightly; trust the better informed value.
-                best = played;
-            } else if (played.value() > best.value()) {
-                played = best;
-            }
-            double winBest = WinProbability.of(best);
-            double winPlayed = WinProbability.of(played);
-            double loss = Math.max(0, winBest - winPlayed);
-            int cpLoss = Math.max(0, cap(best) - cap(played));
-            boolean forced = p.legalMoves().length == 1;
-
-            Position after = p.copy();
-            after.make(move);
-            OpeningBook.Opening opening = inBook ? book.at(after) : null;
-            inBook &= book.isBook(after);
-
-            MoveClass type = classify(p, after, move, search, best, played, loss, isBest, forced, inBook, previous);
-            boolean critical = !forced && (type == MoveClass.BRILLIANT || type == MoveClass.GREAT || type.isSerious());
-            List<MoveReview.Alternative> alternatives = new ArrayList<>();
-            for (SearchResult.Line l : search.lines()) {
-                alternatives.add(new MoveReview.Alternative(l.score(), trim(l.moves(), 10)));
-            }
-            MoveReview review = new MoveReview(i, move, game.plies().get(i).san(), side, type, best, played, winBest, winPlayed,
-                    cpLoss, WinProbability.moveAccuracy(winBest, winPlayed), bestMove, San.format(p, bestMove),
-                    search.lines().isEmpty() ? List.of(move) : trim(search.lines().get(0).moves(), 12),
-                    searches[i + 1].lines().isEmpty() ? List.of() : trim(searches[i + 1].lines().get(0).moves(), 12),
-                    alternatives, phases[i], forced, critical, opening == null ? null : opening.name());
-            reviews.add(review);
-            previous = review;
-            p.make(move);
+            previous = review(game, i, p, searches[i], scores[i], searches[i + 1], scores[i + 1], phases[i], inBook, previous);
+            reviews.add(previous);
+            p.make(previous.move());
+            inBook &= book.isBook(p);
             whiteScores.add(p.sideToMove() == Position.WHITE ? scores[i + 1] : scores[i + 1].negate());
         }
         OpeningBook.Opening opening = book.classify(game);
@@ -238,7 +260,7 @@ public final class GameAnalyzer {
      * Material (in centipawns) the move puts at the opponent's disposal, net of what it captured.
      * Only pieces count: gambiting a pawn is never brilliant.
      */
-    static int offeredMaterial(Position before, Position after, int move) {
+    public static int offeredMaterial(Position before, Position after, int move) {
         int them = after.sideToMove();
         int us = them ^ 1;
         int gained = See.VALUE[before.capturedType(move)];
