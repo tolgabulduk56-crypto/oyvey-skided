@@ -1,5 +1,7 @@
 package dev.ultimatechess.core.protocol;
 
+import dev.ultimatechess.core.chess.TimeControl;
+
 /**
  * A chessboard standing in a Minecraft world.
  *
@@ -26,6 +28,19 @@ public record BoardInfo(String id, String owner, String kind, double x, double y
         public boolean isValid() {
             return white != null && white.length() <= 40 && black != null && black.length() <= 40 && (fen == null || fen.length() <= 100)
                     && moves != null && moves.length() <= 5000 && moves.matches("[a-h1-8nbrq ]*") && status != null && status.length() <= 80;
+        }
+    }
+
+    /** The time control one of the seated players proposes, or null. */
+    public TimeControl proposal() {
+        if (offer == null || !offer.matches("\\d{1,5}\\+\\d{1,3}")) {
+            return null;
+        }
+        String[] p = offer.split("\\+");
+        try {
+            return new TimeControl(Integer.parseInt(p[0]), Integer.parseInt(p[1]));
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

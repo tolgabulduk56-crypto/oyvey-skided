@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -351,14 +352,14 @@ public final class Online {
             case ServerMessage.DrawOffered m -> with(m.game(), s -> {
                 s.drawOffered(m.side());
                 if (s.hasDrawOffer()) {
-                    notify(s, "handshake", "Draw offer", s.name(m.side()) + " offers a draw.");
+                    notify(s, "handshake", "Draw offer", s.name(m.side()) + " offers a draw.", s::hasDrawOffer);
                 }
             });
             case ServerMessage.DrawDeclined m -> with(m.game(), OnlineSession::drawDeclined);
             case ServerMessage.RematchOffered m -> with(m.game(), s -> {
                 s.rematchOffered(m.side());
                 if (s.hasRematchOffer()) {
-                    notify(s, "repeat", "Rematch?", s.name(m.side()) + " would like to play again.");
+                    notify(s, "repeat", "Rematch?", s.name(m.side()) + " would like to play again.", s::hasRematchOffer);
                 }
             });
             case ServerMessage.Presence m -> with(m.game(), s -> s.presence(m));
@@ -379,10 +380,10 @@ public final class Online {
         return ChessScreen.isShowing(Section.PLAY) && Chess.sessions().current() == s;
     }
 
-    static void notify(GameSession s, String icon, String title, String text) {
+    static void notify(GameSession s, String icon, String title, String text, BooleanSupplier relevant) {
         Sounds.NOTIFY.play();
         if (!isVisible(s)) {
-            Toasts.show(icon, title, text, Theme.ACCENT);
+            Toasts.show(icon, title, text, Theme.ACCENT, () -> !s.isClosed() && relevant.getAsBoolean());
         }
     }
 

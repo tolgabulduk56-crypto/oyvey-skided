@@ -16,6 +16,7 @@ import dev.ultimatechess.client.ui.Theme;
 import dev.ultimatechess.client.ui.Toasts;
 import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
+import dev.ultimatechess.core.chess.TimeControl;
 import dev.ultimatechess.core.direct.DirectMessage;
 import dev.ultimatechess.core.library.GameRecord;
 import dev.ultimatechess.core.protocol.BoardInfo;
@@ -261,12 +262,16 @@ public final class Boards {
         w.setShared(b);
         String me = Chess.online().name();
         int side = me.equals(b.seats()[0]) ? 0 : me.equals(b.seats()[1]) ? 1 : -1;
-        boolean offered = side >= 0 && b.offer() != null && b.offeredBy() == (side ^ 1) && (before == null || !b.offer().equals(before.offer()) || before.offeredBy() != b.offeredBy());
+        TimeControl proposal = b.proposal();
+        boolean offered = side >= 0 && proposal != null && b.offeredBy() == (side ^ 1) && (before == null || !b.offer().equals(before.offer()) || before.offeredBy() != b.offeredBy());
         boolean joined = side >= 0 && b.seats()[side ^ 1] != null && (before == null || !b.seats()[side ^ 1].equals(before.seats()[side ^ 1]));
         if (offered || joined) {
             Sounds.NOTIFY.play();
             String opponent = b.seats()[side ^ 1];
-            Toasts.show(offered ? "timer" : "armchair", opponent, offered ? "Proposes a game with " + b.offer().replaceAll("^0\\+0$", "no clock").replaceAll("^(\\d+)\\+", "$1 s + ") + "." : "Sat down at your board.", Theme.ACCENT);
+            WorldBoard here = w;
+            Toasts.show(offered ? "timer" : "armchair", opponent, offered ? "Proposes a friendly game: " + (proposal.isUnlimited() ? "no clock" : proposal.label()) + "."
+                    : "Sat down opposite you.", Theme.ACCENT, () -> here.shared() != null && opponent.equals(here.shared().seats()[side ^ 1])
+                    && (!offered || proposal.equals(here.shared().proposal()) && here.shared().offeredBy() == b.offeredBy()));
             if (seat.board() == w) {
                 TableScreen.offered(w);
             }

@@ -80,6 +80,9 @@ public final class LocalHost {
         ChessServer s = server;
         server = null;
         if (s != null) {
+            if (Chess.settings().server.equals("localhost:" + s.port())) {
+                Chess.online().disconnect();
+            }
             Thread t = new Thread(s::close, "Chess server shutdown");
             t.start();
         }

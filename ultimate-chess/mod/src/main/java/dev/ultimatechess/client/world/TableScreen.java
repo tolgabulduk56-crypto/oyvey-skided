@@ -40,18 +40,6 @@ public final class TableScreen extends UiScreen {
         return t.isUnlimited() ? "No clock" : t.label();
     }
 
-    private static TimeControl offer(BoardInfo info) {
-        if (info == null || info.offer() == null || !info.offer().matches("\\d{1,5}\\+\\d{1,3}")) {
-            return null;
-        }
-        String[] p = info.offer().split("\\+");
-        try {
-            return new TimeControl(Integer.parseInt(p[0]), Integer.parseInt(p[1]));
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
     @Override
     protected void draw(Ui ui) {
         Boards boards = Chess.boards();
@@ -88,7 +76,7 @@ public final class TableScreen extends UiScreen {
         if (ui.iconButton(new Rect(row.cx() - 17, row.cy() - 17, 34, 34), "repeat", "Change sides", false, side >= 0 && opponent == null)) {
             boards.sit(board, side ^ 1);
         }
-        TimeControl offered = offer(info);
+        TimeControl offered = info == null ? null : info.proposal();
         boolean theirs = offered != null && side >= 0 && info.offeredBy() == (side ^ 1);
         boolean mine = offered != null && side >= 0 && info.offeredBy() == side;
         Rect grid = in.below(102).top(70);

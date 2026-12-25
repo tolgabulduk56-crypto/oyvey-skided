@@ -87,7 +87,8 @@ public final class Chess {
     }
 
     public static void saveCoach() {
-        save(coachFile, coach());
+        CoachProfile c = coach();
+        save(coachFile, c);
     }
 
     public static synchronized PuzzleProfile puzzles() {
@@ -99,7 +100,8 @@ public final class Chess {
     }
 
     public static void savePuzzles() {
-        save(puzzleFile, puzzles());
+        PuzzleProfile p = puzzles();
+        save(puzzleFile, p);
     }
 
     public static synchronized GameLibrary library() {

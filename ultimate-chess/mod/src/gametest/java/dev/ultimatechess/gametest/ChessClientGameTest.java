@@ -51,6 +51,7 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         scene("online", () -> new OnlineScene(context, this::shot).run());
         scene("chesscom", () -> new ChessComScene(context, this::shot, sample()).run());
         scene("table", () -> new TableScene(context, this::shot).run());
+        scene("multiplayer", () -> new MultiplayerScene(context, this::shot).run());
         scene("boards", this::boards);
         context.setScreen(TitleScreen::new);
     }

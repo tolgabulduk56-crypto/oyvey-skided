@@ -5,6 +5,7 @@ import dev.ultimatechess.client.gfx.Colors;
 import dev.ultimatechess.client.gfx.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Short messages in the corner, both in the interface and while playing Minecraft. */
 public final class Toasts {
@@ -13,14 +14,16 @@ public final class Toasts {
         final String title;
         final String text;
         final int color;
-        final long until;
+        final BooleanSupplier relevant;
         final long since = System.currentTimeMillis();
+        long until;
 
-        Toast(String icon, String title, String text, int color, long millis) {
+        Toast(String icon, String title, String text, int color, long millis, BooleanSupplier relevant) {
             this.icon = icon;
             this.title = title;
             this.text = text;
             this.color = color;
+            this.relevant = relevant;
             this.until = since + millis;
         }
     }
@@ -30,16 +33,31 @@ public final class Toasts {
     private Toasts() {
     }
 
-    public static synchronized void show(String icon, String title, String text, int color) {
+    public static void show(String icon, String title, String text, int color) {
+        show(icon, title, text, color, () -> true);
+    }
+
+    /**
+     * Shows a message that goes away early once it is outdated, for example an answered invitation.
+     *
+     * @param relevant whether the message is still true; asked on the client thread
+     */
+    public static synchronized void show(String icon, String title, String text, int color, BooleanSupplier relevant) {
         TOASTS.removeIf(t -> t.title.equals(title) && t.text.equals(text));
-        TOASTS.add(new Toast(icon, title, text, color, 4500 + 30L * text.length()));
+        TOASTS.add(new Toast(icon, title, text, color, 4500 + 30L * text.length(), relevant));
         if (TOASTS.size() > 4) {
             TOASTS.remove(0);
         }
     }
 
     public static synchronized boolean isEmpty() {
-        TOASTS.removeIf(t -> System.currentTimeMillis() > t.until);
+        long now = System.currentTimeMillis();
+        for (Toast t : TOASTS) {
+            if (!t.relevant.getAsBoolean()) {
+                t.until = Math.min(t.until, now + 300);
+            }
+        }
+        TOASTS.removeIf(t -> now > t.until);
         return TOASTS.isEmpty();
     }
 

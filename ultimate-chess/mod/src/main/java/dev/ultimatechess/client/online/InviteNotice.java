@@ -21,7 +21,8 @@ final class InviteNotice {
     static void show(Invitation i) {
         Sounds.NOTIFY.play();
         if (!ChessScreen.isShowing(Section.ONLINE)) {
-            Toasts.show("message-circle", i.player() + " invites you", "Friendly game, " + i.describe() + ". Press " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer.", Theme.ACCENT);
+            Toasts.show("message-circle", i.player() + " invites you", "Friendly game, " + i.describe() + ". Press " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer.", Theme.ACCENT,
+                    () -> Invitation.all().contains(i));
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {

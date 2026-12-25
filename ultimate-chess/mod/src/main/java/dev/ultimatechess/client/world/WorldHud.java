@@ -63,23 +63,22 @@ public final class WorldHud {
         if (s == null) {
             return;
         }
-        float w = 330;
-        Rect r = new Rect(14, 14, w, 124);
+        String news = s instanceof GameSession g ? g.hasDrawOffer() ? "Draw offered · " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer" : g.notice() : null;
+        Rect r = new Rect(14, 14, 330, news == null ? 124 : 146);
         Canvas c = ui.c;
         c.round(r.x(), r.y(), r.w(), r.h(), 12, 0xD0171A20);
         Rect in = r.inset(12, 8);
         PlayerStrip.render(ui, in.top(40), s, side ^ 1);
         PlayerStrip.render(ui, in.below(42).top(40), s, side);
         boolean over = s.game().isOver();
-        c.label(s.status(), in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL_STRONG, over ? Theme.ACCENT : s.controls(s.position().sideToMove()) ? Theme.GREEN : Theme.MUTED, Align.LEFT);
-        if (s instanceof GameSession g && g.hasDrawOffer()) {
-            c.label("Draw offered · " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer", in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
-        } else if (s instanceof GameSession g && g.notice() != null) {
-            c.label(g.notice(), in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
-        } else if (s.shownPly() > 0) {
+        c.label(s.status(), in.x(), in.y() + 86, in.w(), 22, TextStyle.SMALL_STRONG, over ? Theme.ACCENT : s.controls(s.position().sideToMove()) ? Theme.GREEN : Theme.MUTED, Align.LEFT);
+        if (news != null) {
+            c.label(news, in.x(), in.y() + 108, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.LEFT);
+        }
+        if (s.shownPly() > 0) {
             int n = s.shownPly();
             String last = (n + 1) / 2 + (n % 2 == 1 ? ". " : "… ") + s.game().plies().get(n - 1).san();
-            c.label(last, in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL_STRONG, Theme.TEXT, Align.RIGHT);
+            c.label(last, in.x(), in.y() + 86, in.w(), 22, TextStyle.SMALL_STRONG, Theme.TEXT, Align.RIGHT);
         }
         if (s.position().inCheck() && !over && s.controls(s.position().sideToMove())) {
             String text = "Check!";
@@ -88,7 +87,7 @@ public final class WorldHud {
             c.label(text, ui.width() / 2 - tw / 2, 20, tw, 34, TextStyle.HEADING, 0xFFFFFFFF, Align.CENTER);
         }
         if (s.position().sideToMove() == Position.WHITE && s.game().size() == 0 && s.controls(Position.WHITE)) {
-            c.label("White begins", in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.MUTED, Align.RIGHT);
+            c.label("White begins", in.x(), in.y() + 86, in.w(), 22, TextStyle.SMALL, Theme.MUTED, Align.RIGHT);
         }
     }
 

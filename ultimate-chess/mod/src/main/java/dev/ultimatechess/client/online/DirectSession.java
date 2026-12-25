@@ -121,7 +121,7 @@ public final class DirectSession extends GameSession {
                     game.finish(GameResult.DRAW, EndReason.AGREEMENT);
                 } else {
                     drawOffer = side ^ 1;
-                    Online.notify(this, "handshake", "Draw offer", opponent() + " offers a draw.");
+                    Online.notify(this, "handshake", "Draw offer", opponent() + " offers a draw.", this::hasDrawOffer);
                 }
             }
             case DirectMessage.NoDraw m -> {
@@ -134,7 +134,7 @@ public final class DirectSession extends GameSession {
                 if (both) {
                     link.rematch(this);
                 } else {
-                    Online.notify(this, "repeat", "Rematch?", opponent() + " would like to play again.");
+                    Online.notify(this, "repeat", "Rematch?", opponent() + " would like to play again.", this::hasRematchOffer);
                 }
             }
             default -> {
