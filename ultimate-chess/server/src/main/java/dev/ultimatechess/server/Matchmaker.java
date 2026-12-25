@@ -11,10 +11,10 @@ import java.util.function.BiPredicate;
  */
 final class Matchmaker {
     /** A waiting player. */
-    record Seek(Session session, TimeControl control, boolean ranked, int rating, long since) {
-        /** Largest rating difference this player accepts after waiting for a while. */
+    record Seek(Session session, TimeControl control, boolean ranked, int rating, int deviation, long since) {
+        /** Largest rating difference this player accepts; wider for uncertain ratings and after waiting for a while. */
         int range(long now) {
-            return (int) Math.min(800, 80 + (now - since) / 1000 * 15);
+            return (int) Math.min(900, 40 + deviation + (now - since) / 1000 * 15);
         }
     }
 

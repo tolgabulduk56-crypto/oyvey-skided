@@ -76,10 +76,18 @@ class RankedMatchTest {
             Raw a = new Raw(server.port(), "Alice", "10.0.0.1");
             Raw b = new Raw(server.port(), "Bob", "10.0.0.2");
             int rating = 1200;
+            String last = null;
             for (int round = 0; round < 3; round++) {
-                a.send(new ClientMessage.Seek(300, 0, true));
-                b.send(new ClientMessage.Seek(300, 0, true));
+                if (last == null) {
+                    a.send(new ClientMessage.Seek(300, 0, true));
+                    b.send(new ClientMessage.Seek(300, 0, true));
+                } else {
+                    a.send(new ClientMessage.Rematch(last));
+                    b.await(ServerMessage.RematchOffered.class);
+                    b.send(new ClientMessage.Rematch(last));
+                }
                 ServerMessage.Game ga = a.await(ServerMessage.Game.class);
+                last = ga.game().id();
                 b.await(ServerMessage.Game.class);
                 assertTrue(ga.game().ranked());
                 Raw white = ga.side() == 0 ? a : b;
@@ -101,10 +109,8 @@ class RankedMatchTest {
                 assertTrue(end.after()[side ^ 1] < end.before()[side ^ 1], "the loser drops");
                 rating = end.after()[side];
             }
-            a.send(new ClientMessage.Seek(300, 0, true));
-            b.send(new ClientMessage.Seek(300, 0, true));
-            Thread.sleep(1300);
-            assertTrue(a.inbox.stream().noneMatch(m -> m instanceof ServerMessage.Game), "no fourth ranked game on the same day");
+            a.send(new ClientMessage.Rematch(last));
+            assertEquals("rematch", a.await(ServerMessage.Problem.class).code(), "no fourth ranked game on the same day");
 
             a.send(new ClientMessage.GetProfile("alice"));
             ServerMessage.Profile p = a.await(ServerMessage.Profile.class);

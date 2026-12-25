@@ -22,7 +22,7 @@ class RankedTest {
     Path dir;
 
     private static Matchmaker.Seek seek(int rating, boolean ranked, long since) {
-        return new Matchmaker.Seek(new Session(null, "h" + rating + since, 0), TimeControl.of(5, 0), ranked, rating, since);
+        return new Matchmaker.Seek(new Session(null, "h" + rating + since, 0), TimeControl.of(5, 0), ranked, rating, 50, since);
     }
 
     @Test

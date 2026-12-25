@@ -494,7 +494,8 @@ public final class ChessServer implements AutoCloseable {
                 return;
             }
         }
-        matchmaker.add(new Matchmaker.Seek(s, tc, m.ranked(), rating(s, tc), now()));
+        int deviation = s.isGuest() ? 350 : (int) s.account.ladder(tc.category()).current(now()).deviation();
+        matchmaker.add(new Matchmaker.Seek(s, tc, m.ranked(), rating(s, tc), deviation, now()));
         sendSeek(s);
         match();
     }
