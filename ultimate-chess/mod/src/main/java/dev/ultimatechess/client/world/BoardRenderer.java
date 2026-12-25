@@ -70,6 +70,8 @@ public final class BoardRenderer {
         if (world) {
             WorldRenderEvents.END_EXTRACTION.register(this::extract);
             WorldRenderEvents.BEFORE_ENTITIES.register(this::submit);
+            // The block behind a board is not what the player points at.
+            WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !boards.blocksMining());
         }
     }
 

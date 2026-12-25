@@ -9,6 +9,7 @@ import dev.ultimatechess.client.ui.pages.SettingsPage;
 import dev.ultimatechess.client.world.BoardKind;
 import dev.ultimatechess.client.world.WorldBoard;
 import dev.ultimatechess.core.analysis.GameAnalyzer;
+import dev.ultimatechess.core.chess.Pgn;
 import dev.ultimatechess.core.chess.TimeControl;
 import dev.ultimatechess.core.library.GameFilter;
 import dev.ultimatechess.core.library.GameLibrary;
@@ -18,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -47,6 +49,8 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         scene("pages", this::pages);
         scene("settings", this::settings);
         scene("online", () -> new OnlineScene(context, this::shot).run());
+        scene("chesscom", () -> new ChessComScene(context, this::shot, sample()).run());
+        scene("table", () -> new TableScene(context, this::shot).run());
         scene("boards", this::boards);
         context.setScreen(TitleScreen::new);
     }
@@ -94,6 +98,15 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Invented games of "Steve", newest first. */
+    private static List<GameRecord> sample() {
+        List<GameRecord> all = new ArrayList<>();
+        for (Pgn.Parsed p : Pgn.parseAll(resource("/games/sample.pgn")).games()) {
+            all.add(0, GameRecord.fromPgn(p, GameRecord.Source.LOCAL, "Steve", 0));
+        }
+        return all;
     }
 
     /** Imports games, reviews them with the real engine and visits every page. */

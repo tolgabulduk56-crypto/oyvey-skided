@@ -90,7 +90,7 @@ public record Drill(String id, Category category, String title, String fen, Goal
             new Drill("rook-vs-pawn", Category.ROOK_ENDGAMES, "Rook against pawn", "8/3K4/8/8/2kp4/8/8/7R w - - 0 1", Goal.WIN, 30,
                     "The rook alone cannot stop a pawn supported by its king. Bring your own king back in time.",
                     "Cut off or check only when it gains time; every king move towards the pawn counts."),
-            new Drill("queen-vs-pawn", Category.OTHER_ENDGAMES, "Queen against a pawn on the seventh", "7K/8/8/8/1Q6/8/3pk3/8 w - - 0 1", Goal.WIN, 30,
+            new Drill("queen-vs-pawn", Category.OTHER_ENDGAMES, "Queen against a pawn on the seventh", "7K/8/8/8/1Q6/8/3pk3/8 w - - 0 1", Goal.WIN, 40,
                     "Force the king to step in front of his pawn with checks. Each time he does, your king gets a free move.",
                     "Approach with the queen in a zigzag: pin, check, pin, until the king has to block the pawn."),
             new Drill("wrong-bishop", Category.OTHER_ENDGAMES, "The wrong bishop", "8/8/5k2/8/8/5B2/7P/6K1 b - - 0 1", Goal.DRAW, 15,

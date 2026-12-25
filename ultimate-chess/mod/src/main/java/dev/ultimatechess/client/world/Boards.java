@@ -664,12 +664,15 @@ public final class Boards {
         Position pos = b.position();
         double pieceDistance = Double.MAX_VALUE;
         int pieceSquare = -1;
+        int pieceUse = 0;
         for (int s = 0; s < 64; s++) {
             if (pos.at(s) != 0) {
                 double t = cylinder(o, d, WorldBoard.squareX(s), WorldBoard.squareZ(s), 0.31, HEIGHTS[Position.typeOf(pos.at(s))]);
-                if (t < pieceDistance) {
+                int use = t == Double.MAX_VALUE ? 0 : use(b, pos, s);
+                if (use > pieceUse || use == pieceUse && t < pieceDistance) {
                     pieceDistance = t;
                     pieceSquare = s;
+                    pieceUse = use;
                 }
             }
         }
@@ -686,7 +689,9 @@ public final class Boards {
                 planeDistance = t;
             }
         }
-        int square = choose(b, pos, pieceSquare, planeSquare);
+        // Pieces are picked by what is seen of them, but the target of a move by its square, even behind a tall piece.
+        int planeUse = planeSquare < 0 ? 0 : use(b, pos, planeSquare);
+        int square = pieceSquare < 0 || planeUse == 2 || planeUse > pieceUse ? planeSquare : pieceSquare;
         double t = square == pieceSquare && pieceSquare >= 0 ? pieceDistance : planeDistance;
         if (square >= 0 && t < reach && (best == null || t * b.unit() < best.distance)) {
             best = new Pointer(b, Target.SQUARE, square, 0, 0, t * b.unit());
@@ -706,16 +711,15 @@ public final class Boards {
 
     private static final double[] HEIGHTS = {0, 0.85, 1.05, 1.2, 0.95, 1.45, 1.6};
 
-    /** Prefers squares the selected piece can go to, so that tall pieces in front do not get in the way. */
-    private static int choose(WorldBoard b, Position pos, int pieceSquare, int planeSquare) {
-        if (b.selected >= 0) {
-            for (int s : new int[]{planeSquare, pieceSquare}) {
-                if (s >= 0 && findMove(pos, b.selected, s) != Move.NONE) {
-                    return s;
-                }
-            }
+    /** What a click on a square does: 2 makes a move, 1 selects a piece, 0 nothing. */
+    private static int use(WorldBoard b, Position pos, int square) {
+        if (b.source() == null || !b.source().controls(pos.sideToMove())) {
+            return 0;
         }
-        return pieceSquare >= 0 ? pieceSquare : planeSquare;
+        if (b.selected >= 0 && findMove(pos, b.selected, square) != Move.NONE) {
+            return 2;
+        }
+        return pos.at(square) != 0 && Position.colorOf(pos.at(square)) == pos.sideToMove() ? 1 : 0;
     }
 
     /** @return distance to an upright cylinder standing on y = 0, or a huge number */
@@ -762,13 +766,7 @@ public final class Boards {
         if (pointer == null || pointer.board != b || pointer.target != Target.SQUARE || b.source() == null) {
             return -1;
         }
-        Position pos = b.position();
-        if (!b.source().controls(pos.sideToMove())) {
-            return -1;
-        }
-        int s = pointer.value;
-        boolean own = pos.at(s) != 0 && Position.colorOf(pos.at(s)) == pos.sideToMove();
-        return own || b.selected >= 0 && findMove(pos, b.selected, s) != Move.NONE ? s : -1;
+        return use(b, b.position(), pointer.value) > 0 ? pointer.value : -1;
     }
 
     /** Text for the hint below the crosshair, or null. */

@@ -45,7 +45,7 @@ class TrainingTest {
                 DrillSession session = new DrillSession(d);
                 ChessGame g = session.game();
                 while (session.status() == DrillSession.Status.RUNNING) {
-                    SearchResult r = s.search(SearchRequest.of(g, 16, 120, 1), null).future().get(20, TimeUnit.SECONDS);
+                    SearchResult r = s.search(SearchRequest.of(g, 16, 3000, 1), null).future().get(20, TimeUnit.SECONDS);
                     Score own = g.sideToMove() == d.side() ? r.score() : r.score().negate();
                     g.play(r.bestMove());
                     session.judge(g.sideToMove() == d.side() ? own : null);

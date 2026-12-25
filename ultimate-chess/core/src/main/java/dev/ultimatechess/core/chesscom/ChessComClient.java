@@ -26,6 +26,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Read-only access to Chess.com through its official Published Data API.
@@ -77,18 +79,25 @@ public final class ChessComClient implements AutoCloseable {
     }
 
     private final String base;
+    private final long reuseMillis;
     private final HttpClient http;
     private final ExecutorService queue;
     private final Map<String, Cached> cache = new LinkedHashMap<>(16, 0.75f, true);
     private long blockedUntil;
 
     public ChessComClient() {
-        this(PRODUCTION);
+        this(PRODUCTION, REUSE_MILLIS);
     }
 
     /** @param base scheme and host; another value than {@link #PRODUCTION} is only useful for tests */
     public ChessComClient(String base) {
+        this(base, REUSE_MILLIS);
+    }
+
+    /** @param reuseMillis time during which an answer is used again without asking */
+    public ChessComClient(String base, long reuseMillis) {
         this.base = base;
+        this.reuseMillis = reuseMillis;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
         // A single thread keeps the requests strictly serial.
         this.queue = Executors.newSingleThreadExecutor(r -> {
@@ -166,11 +175,19 @@ public final class ChessComClient implements AutoCloseable {
                 if (!text(g, "rules").equals("chess") || !Position.isValidFen(text(g, "fen"))) {
                     continue;
                 }
-                out.add(new OngoingGame(text(g, "url"), lastSegment(text(g, "white")), lastSegment(text(g, "black")), text(g, "fen"),
-                        text(g, "pgn"), text(g, "turn").equals("black") ? Position.BLACK : Position.WHITE, number(g, "move_by"), text(g, "time_control")));
+                String pgn = text(g, "pgn");
+                out.add(new OngoingGame(text(g, "url"), name(g, pgn, "White"), name(g, pgn, "Black"), text(g, "fen"),
+                        pgn, text(g, "turn").equals("black") ? Position.BLACK : Position.WHITE, number(g, "move_by"), text(g, "time_control")));
             }
             return out;
         });
+    }
+
+    /** Player of a Daily game. The address has the name in lower case, the PGN as the player writes it. */
+    private static String name(JsonObject game, String pgn, String side) {
+        String plain = lastSegment(text(game, side.toLowerCase(Locale.ROOT)));
+        Matcher m = Pattern.compile("\\[" + side + " \"([^\"]*)\"]").matcher(pgn);
+        return m.find() && m.group(1).equalsIgnoreCase(plain) ? m.group(1) : plain;
     }
 
     /** Months with games, newest first, as "2025/03". */
@@ -231,7 +248,7 @@ public final class ChessComClient implements AutoCloseable {
         String url = base + path;
         Cached known = cache.get(url);
         long now = System.currentTimeMillis();
-        if (known != null && now - known.time < REUSE_MILLIS) {
+        if (known != null && now - known.time < reuseMillis) {
             return JsonParser.parseString(known.body).getAsJsonObject();
         }
         for (int attempt = 0; ; attempt++) {

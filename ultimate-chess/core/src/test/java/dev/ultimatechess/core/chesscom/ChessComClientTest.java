@@ -59,7 +59,7 @@ class ChessComClientTest {
     void readsProfileStatsGamesAndPuzzle() throws Exception {
         answers.put("/pub/player/erik", "{\"username\":\"erik\",\"name\":\"Erik\",\"url\":\"https://www.chess.com/member/erik\",\"joined\":1178556600,\"last_online\":1500661803,\"status\":\"staff\",\"followers\":17}");
         answers.put("/pub/player/erik/stats", "{\"chess_blitz\":{\"last\":{\"rating\":1700,\"date\":1,\"rd\":45},\"best\":{\"rating\":1800,\"date\":1,\"game\":\"x\"},\"record\":{\"win\":10,\"loss\":4,\"draw\":2}},\"tactics\":{\"highest\":{\"rating\":2100,\"date\":1}}}");
-        answers.put("/pub/player/erik/games", "{\"games\":[{\"url\":\"https://www.chess.com/game/daily/1\",\"move_by\":1509810789,\"fen\":\"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\",\"pgn\":\"[White \\\"erik\\\"]\\n\\n1. e4 *\",\"turn\":\"black\",\"time_control\":\"1/86400\",\"rules\":\"chess\",\"white\":\"https://api.chess.com/pub/player/erik\",\"black\":\"https://api.chess.com/pub/player/bob\"}]}");
+        answers.put("/pub/player/erik/games", "{\"games\":[{\"url\":\"https://www.chess.com/game/daily/1\",\"move_by\":1509810789,\"fen\":\"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\",\"pgn\":\"[White \\\"Erik\\\"]\\n[Black \\\"Somebody else\\\"]\\n\\n1. e4 *\",\"turn\":\"black\",\"time_control\":\"1/86400\",\"rules\":\"chess\",\"white\":\"https://api.chess.com/pub/player/erik\",\"black\":\"https://api.chess.com/pub/player/bob\"}]}");
         answers.put("/pub/player/erik/games/archives", "{\"archives\":[\"https://api.chess.com/pub/player/erik/games/2009/10\",\"https://api.chess.com/pub/player/erik/games/2009/11\"]}");
         answers.put("/pub/player/erik/games/2009/11", "{\"games\":[{\"url\":\"https://www.chess.com/game/live/5\",\"end_time\":1254438881,\"rules\":\"chess\",\"pgn\":\"[Event \\\"Live Chess\\\"]\\n[White \\\"Erik\\\"]\\n[Black \\\"Bob\\\"]\\n[Result \\\"1-0\\\"]\\n[TimeControl \\\"180\\\"]\\n[Termination \\\"Erik won by resignation\\\"]\\n\\n1. e4 {[%clk 0:02:59.1]} 1... e5 {[%clk 0:02:58]} 2. Nf3 1-0\"},{\"url\":\"u\",\"rules\":\"chess960\",\"pgn\":\"x\"}]}");
         answers.put("/pub/puzzle", "{\"title\":\"Back Rank\",\"publish_time\":1700000000,\"fen\":\"6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1\",\"pgn\":\"[SetUp \\\"1\\\"]\\n[FEN \\\"6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1\\\"]\\n\\n1. Rd8# *\"}");
@@ -68,6 +68,7 @@ class ChessComClientTest {
         List<ChessComClient.Stat> stats = client.stats("erik").get();
         assertEquals(new ChessComClient.Stat("Blitz", 1700, 1800, 10, 4, 2), stats.get(0));
         ChessComClient.OngoingGame daily = client.ongoing("erik").get().get(0);
+        assertEquals("Erik", daily.white());
         assertEquals("bob", daily.black());
         assertEquals(Position.BLACK, daily.turn());
         assertEquals(1, daily.toGame().size());

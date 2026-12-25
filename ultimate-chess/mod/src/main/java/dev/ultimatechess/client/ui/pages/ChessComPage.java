@@ -52,6 +52,7 @@ public final class ChessComPage extends Page {
     private ChessGame dailyGame;
     private long ticked;
     private String shownUser = "";
+    private ChessComClient.Player greeted;
 
     @Override
     public void render(Ui ui, Rect area) {
@@ -63,6 +64,10 @@ public final class ChessComPage extends Page {
             dailyUrl = null;
             daily = false;
             scroll.offset = 0;
+        }
+        if (a.player() != greeted) {
+            greeted = a.player();
+            name.set("");
         }
         ui.title(area.before(420), "Chess.com", "Public games and ratings through the official Published Data API.");
         if (a.player() == null) {
@@ -96,9 +101,6 @@ public final class ChessComPage extends Page {
 
     private void open(ChessComAccount a) {
         a.open(name.text());
-        if (a.problem() == null) {
-            name.set("");
-        }
     }
 
     // --------------------------------------------------------- no player yet
@@ -123,7 +125,7 @@ public final class ChessComPage extends Page {
         c.separator(in.x(), in.y() + 194, in.w(), Theme.BORDER);
         Rect lists = in.below(210);
         points(c, lists.column(0, 2, 24), "What you can do here", "check", Theme.GREEN, "See ratings and statistics", "Replay every finished game, here or on the Chess.com board", "Follow Daily games in progress", "Add games to your library for Game Review, coach and statistics");
-        points(c, lists.column(1, 2, 24), "What Chess.com does not offer to other programs", "x", Theme.FAINT, "Playing moves on Chess.com from Minecraft", "Live games before they are finished");
+        points(c, lists.column(1, 2, 24), "Not offered by Chess.com", "x", Theme.FAINT, "Playing moves on Chess.com from Minecraft", "Live games before they are finished");
         c.label("PGN files from any website can be added in the Game Library.", in.x(), in.bottom() - 16, in.w(), 18, TextStyle.SMALL, Theme.FAINT, Align.CENTER);
     }
 
@@ -301,7 +303,7 @@ public final class ChessComPage extends Page {
         }
         WorldBoard world = Chess.boards().nearestChessCom();
         Rect row = b.bottom(33);
-        if (ui.button(row.column(0, 2, 8), "Show on my board", "armchair", Ui.Kind.NORMAL, world != null)) {
+        if (ui.button(row.column(0, 2, 8), "On my board", "armchair", Ui.Kind.NORMAL, world != null)) {
             Chess.boards().showChessCom(world, g);
             Minecraft.getInstance().setScreen(null);
         }
@@ -342,8 +344,7 @@ public final class ChessComPage extends Page {
     private void dailyGames(Ui ui, Rect r, ChessComAccount a) {
         List<ChessComClient.OngoingGame> games = a.ongoing();
         Canvas c = ui.c;
-        c.label("Moves appear here and on a Chess.com board as soon as Chess.com publishes them. Live games are only published after they are finished.",
-                r.x(), r.bottom() - 18, r.w(), 18, TextStyle.CAPTION, Theme.FAINT, Align.LEFT);
+        c.label("New moves appear here and on a Chess.com board as soon as Chess.com publishes them.", r.x(), r.bottom() - 18, r.w(), 18, TextStyle.CAPTION, Theme.FAINT, Align.LEFT);
         Rect view = r.top(r.h() - 26);
         if (games.isEmpty()) {
             ui.empty(view, "hourglass", "No Daily games in progress", "Correspondence games that are still running are listed here.");

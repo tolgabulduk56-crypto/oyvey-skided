@@ -134,7 +134,9 @@ final class DrillView {
     }
 
     private static void judged(DrillSession s, SearchResult r) {
-        DrillSession.Status st = s.judge(r == null ? null : r.score().negate());
+        // On a busy computer a search can be too shallow to call a position lost.
+        boolean unsure = r == null || r.depth() < 12 && r.score().value() > -120;
+        DrillSession.Status st = s.judge(unsure ? null : r.score().negate());
         if (st == DrillSession.Status.SUCCESS) {
             Sounds.WIN.play(0.8f, 1);
             Chess.puzzles().recordDrill(s.drill().id(), s.movesPlayed());
