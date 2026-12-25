@@ -17,9 +17,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -126,19 +129,13 @@ public final class GameLibrary {
 
     public synchronized ImportResult importPgn(String text, GameRecord.Source source, String playerName) throws IOException {
         Pgn.Import parsed = Pgn.parseAll(text);
-        List<GameRecord> added = new ArrayList<>();
-        int duplicates = 0;
+        List<GameRecord> all = new ArrayList<>();
         long now = System.currentTimeMillis();
         for (Pgn.Parsed p : parsed.games()) {
-            GameRecord g = GameRecord.fromPgn(p, source, playerName, now);
-            if (isDuplicate(g)) {
-                duplicates++;
-            } else {
-                save(g);
-                added.add(g);
-            }
+            all.add(GameRecord.fromPgn(p, source, playerName, now));
         }
-        return new ImportResult(added, duplicates, parsed.errors());
+        List<GameRecord> added = addAll(all);
+        return new ImportResult(added, all.size() - added.size(), parsed.errors());
     }
 
     public boolean isDuplicate(GameRecord g) {
@@ -155,6 +152,52 @@ public final class GameLibrary {
             }
         }
         return null;
+    }
+
+    /** Those of the given games that are not stored yet; fast for long lists. */
+    public synchronized List<GameRecord> missing(Collection<GameRecord> list) {
+        Set<String> links = new HashSet<>();
+        Map<String, List<Long>> times = new HashMap<>();
+        for (GameRecord g : games.values()) {
+            remember(g, links, times);
+        }
+        List<GameRecord> out = new ArrayList<>();
+        for (GameRecord g : list) {
+            boolean known = g.link() != null && links.contains(g.link())
+                    || times.getOrDefault(content(g), List.of()).stream().anyMatch(t -> Math.abs(t - g.time()) < 86_400_000L);
+            if (!known) {
+                out.add(g);
+                remember(g, links, times);
+            }
+        }
+        return out;
+    }
+
+    private static void remember(GameRecord g, Set<String> links, Map<String, List<Long>> times) {
+        if (g.link() != null) {
+            links.add(g.link());
+        }
+        times.computeIfAbsent(content(g), k -> new ArrayList<>(1)).add(g.time());
+    }
+
+    private static String content(GameRecord g) {
+        return g.white() + '\n' + g.black() + '\n' + g.moves();
+    }
+
+    /** Stores all games that are not stored yet. @return the added ones */
+    public synchronized List<GameRecord> addAll(Collection<GameRecord> list) throws IOException {
+        List<GameRecord> added = missing(list);
+        if (added.isEmpty()) {
+            return added;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (GameRecord g : added) {
+            games.put(g.id(), g);
+            sb.append(Json.GSON.toJson(new Line(g, null))).append('\n');
+        }
+        revision++;
+        Files.writeString(file, sb, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        return added;
     }
 
     public static String exportPgn(Collection<GameRecord> games) {

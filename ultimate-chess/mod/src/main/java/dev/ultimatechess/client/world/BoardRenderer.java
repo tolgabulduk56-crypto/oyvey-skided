@@ -16,12 +16,14 @@ import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -62,10 +64,30 @@ public final class BoardRenderer {
     private Vec3 viewer = Vec3.ZERO;
     private double now;
 
-    BoardRenderer(Boards boards) {
+    /** @param world whether this renderer draws the boards of the world; the other one draws pictures */
+    BoardRenderer(Boards boards, boolean world) {
         this.boards = boards;
-        WorldRenderEvents.END_EXTRACTION.register(this::extract);
-        WorldRenderEvents.BEFORE_ENTITIES.register(this::submit);
+        if (world) {
+            WorldRenderEvents.END_EXTRACTION.register(this::extract);
+            WorldRenderEvents.BEFORE_ENTITIES.register(this::submit);
+        }
+    }
+
+    /** Draws a board at once for a picture in the interface. */
+    void picture(WorldBoard b, Vec3 eye, float pixelsPerSquare, MultiBufferSource.BufferSource buffers, UnaryOperator<VertexConsumer> lens) {
+        viewer = eye;
+        now = PieceMotion.now();
+        prepareLabels();
+        Atlas.get().upload();
+        Visible v = new Visible(b, eye.distanceTo(b.toWorld(0, b.surface(), 0)), pixelsPerSquare, null);
+        solid(v, lens.apply(buffers.getBuffer(SOLID)));
+        buffers.endBatch();
+        marks(v, lens.apply(buffers.getBuffer(OVERLAY)));
+        buffers.endBatch();
+        if (Chess.settings().worldCoordinates && pixelsPerSquare > 22) {
+            coordinates(b, lens.apply(buffers.getBuffer(RenderTypes.text(Atlas.ID))));
+            buffers.endBatch();
+        }
     }
 
     // ------------------------------------------------------------- prepare

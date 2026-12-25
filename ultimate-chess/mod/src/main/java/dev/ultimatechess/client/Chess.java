@@ -1,5 +1,6 @@
 package dev.ultimatechess.client;
 
+import dev.ultimatechess.client.chesscom.ChessComAccount;
 import dev.ultimatechess.client.game.Reviews;
 import dev.ultimatechess.client.game.Sessions;
 import dev.ultimatechess.client.online.DirectLink;
@@ -33,6 +34,7 @@ public final class Chess {
     private static EngineService engine;
     private static EngineService analysis;
     private static ChessComClient chessCom;
+    private static final ChessComAccount ACCOUNT = new ChessComAccount();
     private static final Sessions SESSIONS = new Sessions();
     private static final Reviews REVIEWS = new Reviews();
     private static final Boards BOARDS = new Boards();
@@ -59,6 +61,13 @@ public final class Chess {
     public static void saveSettings() {
         settings().validate();
         save(settingsFile, settings);
+    }
+
+    /** Returns to the settings of a new installation. */
+    public static synchronized void resetSettings() {
+        settings();
+        settings = new Settings();
+        saveSettings();
     }
 
     private static <T> void save(JsonFile<T> file, T value) {
@@ -141,6 +150,11 @@ public final class Chess {
             chessCom = new ChessComClient();
         }
         return chessCom;
+    }
+
+    /** The Chess.com player whose games and ratings are shown. */
+    public static ChessComAccount account() {
+        return ACCOUNT;
     }
 
     public static Sessions sessions() {

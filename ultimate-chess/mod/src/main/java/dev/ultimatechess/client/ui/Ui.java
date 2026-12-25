@@ -635,6 +635,10 @@ public final class Ui {
         field.render(this, new Rect(r.x() + left, r.y() + (r.h() > 50 ? 8 : 0), r.w() - left - 10, r.h() - (r.h() > 50 ? 16 : 0)), placeholder, focused, TextStyle.BODY);
     }
 
+    public boolean isFocused(TextField field) {
+        return focus == field;
+    }
+
     public void focus(TextField field) {
         focus = field;
         focusSeen = true;

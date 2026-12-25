@@ -3,6 +3,8 @@ package dev.ultimatechess.client;
 import dev.ultimatechess.client.gfx.PieceArt;
 import dev.ultimatechess.client.model.PieceStyle;
 import dev.ultimatechess.core.analysis.GameAnalyzer;
+import dev.ultimatechess.core.bots.Champion;
+import dev.ultimatechess.core.bots.Difficulty;
 import dev.ultimatechess.core.coach.CoachLevel;
 
 /** Everything the player can configure; saved as {@code settings.json}. */
@@ -43,6 +45,9 @@ public final class Settings {
     public boolean flipLocalBoard;
     public boolean showEvaluation = true;
 
+    public String champion = Champion.CARLSEN.id();
+    public Difficulty difficulty = Difficulty.CASUAL;
+
     // Analysis and coach
     public boolean autoReview = true;
     public GameAnalyzer.Quality quality = GameAnalyzer.Quality.STANDARD;
@@ -63,6 +68,7 @@ public final class Settings {
 
     // Chess.com and imported games
     public String chessComUser = "";
+    public boolean chessComSync;
     public String importName = "";
 
     /** Repairs values from edited or older files, where unknown names become null. */
@@ -75,6 +81,7 @@ public final class Settings {
         electricStyle = electricStyle == null ? d.electricStyle : electricStyle;
         quality = quality == null ? d.quality : quality;
         coachLevel = coachLevel == null ? d.coachLevel : coachLevel;
+        difficulty = difficulty == null ? d.difficulty : difficulty;
         whiteColor = whiteColor == null ? d.whiteColor : whiteColor;
         blackColor = blackColor == null ? d.blackColor : blackColor;
         glowColor = glowColor == null ? d.glowColor : glowColor;
@@ -90,6 +97,12 @@ public final class Settings {
         engineThreads = Math.round(clamp(engineThreads, 1, Math.max(1, Runtime.getRuntime().availableProcessors() - 1)));
         engineHash = Math.round(clamp(engineHash, 16, 1024));
         hostPort = hostPort < 1024 || hostPort > 65535 ? d.hostPort : hostPort;
+    }
+
+    /** The opponent chosen last. */
+    public Champion champion() {
+        Champion c = Champion.byId(champion);
+        return c == null ? Champion.CARLSEN : c;
     }
 
     private static float clamp(float v, float min, float max) {

@@ -1,6 +1,7 @@
 package dev.ultimatechess.client.ui;
 
 import dev.ultimatechess.client.ui.pages.ChampionsPage;
+import dev.ultimatechess.client.ui.pages.ChessComPage;
 import dev.ultimatechess.client.ui.pages.CoachPage;
 import dev.ultimatechess.client.ui.pages.ExplorerPage;
 import dev.ultimatechess.client.ui.pages.LeaderboardPage;
@@ -9,6 +10,7 @@ import dev.ultimatechess.client.ui.pages.OnlinePage;
 import dev.ultimatechess.client.ui.pages.PlayPage;
 import dev.ultimatechess.client.ui.pages.PuzzlePage;
 import dev.ultimatechess.client.ui.pages.ReviewPage;
+import dev.ultimatechess.client.ui.pages.SettingsPage;
 import dev.ultimatechess.client.ui.pages.StatisticsPage;
 import java.util.function.Supplier;
 
@@ -23,7 +25,9 @@ public enum Section {
     EXPLORER("Opening Explorer", "book-open", ExplorerPage::new),
     LIBRARY("Game Library", "library", LibraryPage::new),
     LEADERBOARDS("Leaderboards", "trophy", LeaderboardPage::new),
-    STATISTICS("Statistics", "chart-column", StatisticsPage::new);
+    STATISTICS("Statistics", "chart-column", StatisticsPage::new),
+    CHESS_COM("Chess.com", "monitor-play", ChessComPage::new),
+    SETTINGS("Settings", "settings", SettingsPage::new);
 
     public final String title;
     public final String icon;

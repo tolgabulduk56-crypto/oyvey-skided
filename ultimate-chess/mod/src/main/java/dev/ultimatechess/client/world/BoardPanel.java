@@ -1,7 +1,11 @@
 package dev.ultimatechess.client.world;
 
 import dev.ultimatechess.client.Chess;
+import dev.ultimatechess.client.Settings;
+import dev.ultimatechess.client.chesscom.ChessComAccount;
+import dev.ultimatechess.client.chesscom.ChessComSource;
 import dev.ultimatechess.client.game.BoardSource;
+import dev.ultimatechess.client.game.ChampionSession;
 import dev.ultimatechess.client.game.GameSession;
 import dev.ultimatechess.client.game.LocalSession;
 import dev.ultimatechess.client.game.ReplaySource;
@@ -19,9 +23,15 @@ import dev.ultimatechess.client.ui.Section;
 import dev.ultimatechess.client.ui.Theme;
 import dev.ultimatechess.client.ui.TimeControlPicker;
 import dev.ultimatechess.client.ui.Ui;
+import dev.ultimatechess.client.ui.pages.ChampionsPage;
+import dev.ultimatechess.client.ui.pages.ChessComPage;
+import dev.ultimatechess.core.bots.Champion;
+import dev.ultimatechess.core.bots.Difficulty;
 import dev.ultimatechess.core.chess.ChessClock;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.chess.TimeControl;
+import dev.ultimatechess.core.chesscom.ChessComClient;
+import java.util.List;
 import net.minecraft.world.phys.Vec3;
 
 /** Floating sign above a board with names, clocks and buttons. From far away it shows a large diagram. */
@@ -41,13 +51,15 @@ final class BoardPanel {
     private float pointerX = -1e4f;
     private float pointerY = -1e4f;
     private int click;
-    private int preset = TimeControl.PRESETS.indexOf(TimeControl.of(10, 0));
+    /** Position in the presets, starting with 1; 0 is a game without clock. */
+    private int time;
     private boolean confirm;
 
     BoardPanel(Boards boards, WorldBoard board) {
         this.boards = boards;
         this.board = board;
         ui.setSilent(true);
+        time = board.kind() == BoardKind.ELECTRIC ? 0 : TimeControl.PRESETS.indexOf(TimeControl.of(10, 0)) + 1;
     }
 
     /** @return x, y in layout units and distance, or null when the ray misses the panel */
@@ -115,16 +127,235 @@ final class BoardPanel {
         if (isPlaying()) {
             return 190;
         }
-        return board.source() instanceof ReplaySource ? 190 : 176;
+        if (board.source() instanceof ChessComSource) {
+            return hasChoice() ? 288 : 252;
+        }
+        if (board.source() != null) {
+            return board.source() instanceof ReplaySource ? 190 : 152;
+        }
+        return board.kind() == BoardKind.CHESS_COM ? boards.isMine(board) ? 172 : 84 : board.kind() == BoardKind.ELECTRIC ? 248 : 176;
+    }
+
+    /** Whether there are both finished and running games of the Chess.com player. */
+    private static boolean hasChoice() {
+        return !Chess.account().latest().isEmpty() && !Chess.account().ongoing().isEmpty();
     }
 
     private void content(Rect in) {
         if (board.source() instanceof GameSession s) {
             game(in, s);
+        } else if (board.source() instanceof ChessComSource s) {
+            chessCom(in, s);
         } else if (board.source() != null) {
             replay(in, board.source());
+        } else if (board.kind() == BoardKind.CHESS_COM) {
+            noAccount(in);
+        } else if (board.kind() == BoardKind.ELECTRIC) {
+            electric(in);
         } else {
-            idle(in);
+            wooden(in);
+        }
+    }
+
+    /** Name of the board and the buttons of its owner. @return false when the board was removed or picked up */
+    private boolean header(Rect in, String title) {
+        Canvas c = ui.c;
+        c.icon(board.kind().icon, in.x() + 11, in.y() + 12, 22, Theme.ACCENT);
+        c.label(board.owner() == null ? title : board.owner() + "'s board", in.x() + 32, in.y(), in.w() - 96, 26, TextStyle.HEADING, Theme.TEXT, Align.LEFT);
+        if (boards.isMine(board)) {
+            if (ui.iconButton(new Rect(in.right() - 26, in.y(), 26, 26), "trash-2", null)) {
+                boards.remove(board);
+                return false;
+            }
+            if (ui.iconButton(new Rect(in.right() - 56, in.y(), 26, 26), "move", null)) {
+                boards.placement().move(board);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Box with arrows on both sides. @return -1, 0 or 1 */
+    private int stepper(Rect r) {
+        ui.c.round(r.x(), r.y(), r.w(), r.h(), 8, 0xFF1D2027);
+        if (ui.iconButton(r.left(Math.min(34, r.h())), "chevron-left", null)) {
+            return -1;
+        }
+        return ui.iconButton(r.right(Math.min(34, r.h())), "chevron-right", null) ? 1 : 0;
+    }
+
+    private TimeControl control() {
+        return time == 0 ? TimeControl.UNLIMITED : TimeControl.PRESETS.get(time - 1);
+    }
+
+    private void clock(Rect r) {
+        Canvas c = ui.c;
+        time = Math.floorMod(time + stepper(r), TimeControl.PRESETS.size() + 1);
+        TimeControl tc = control();
+        String text = tc.isUnlimited() ? "No clock" : tc.label() + "  " + tc.category().label();
+        float w = c.width(text, TextStyle.STRONG);
+        c.icon(tc.isUnlimited() ? "clock" : TimeControlPicker.icon(tc.category()), r.cx() - w / 2 - 8, r.cy(), 15, tc.isUnlimited() ? Theme.MUTED : TimeControlPicker.color(tc.category()));
+        c.textCentered(text, r.cx() - w / 2 + 6, r.cy(), TextStyle.STRONG, Theme.TEXT);
+    }
+
+    private void twoPlayers() {
+        LocalSession s = new LocalSession(Chess.playerName(), "Guest", control(), null);
+        boards.show(board, s);
+        Chess.sessions().start(s);
+    }
+
+    private void invite() {
+        boards.setTarget(board);
+        Navigation.invite();
+    }
+
+    private void wooden(Rect in) {
+        if (!header(in, board.kind().title)) {
+            return;
+        }
+        clock(in.below(38).top(34));
+        if (ui.button(in.below(80).top(34), "Two players at this board", "users", Ui.Kind.PRIMARY)) {
+            twoPlayers();
+        }
+        Rect b = in.below(120).top(30);
+        if (ui.button(b.column(0, 2, 8), "AI champion", "bot", Ui.Kind.NORMAL)) {
+            boards.setTarget(board);
+            Navigation.champions();
+        }
+        if (ui.button(b.column(1, 2, 8), "Invite a player", "user-plus", Ui.Kind.NORMAL)) {
+            invite();
+        }
+    }
+
+    // ------------------------------------------------------------ electric
+
+    private void electric(Rect in) {
+        if (!header(in, board.kind().title)) {
+            return;
+        }
+        Canvas c = ui.c;
+        Settings settings = Chess.settings();
+        Rect who = in.below(36).top(62);
+        int step = stepper(who);
+        if (step != 0) {
+            settings.champion = Champion.values()[Math.floorMod(settings.champion().ordinal() + step, Champion.values().length)].id();
+            Chess.saveSettings();
+        }
+        Champion ch = settings.champion();
+        ChampionsPage.emblem(c, ch, who.x() + 62, who.cy(), 22);
+        c.label(ch.fullName(), who.x() + 96, who.y() + 9, who.w() - 134, 24, TextStyle.HEADING.size(18), Theme.TEXT, Align.LEFT);
+        c.label(ch.nickname(), who.x() + 96, who.y() + 33, who.w() - 134, 18, TextStyle.SMALL_STRONG, ch.color(), Align.LEFT);
+        Rect row = in.below(106).top(32);
+        Rect level = row.column(0, 2, 8);
+        step = stepper(level);
+        if (step != 0) {
+            settings.difficulty = Difficulty.values()[Math.floorMod(settings.difficulty.ordinal() + step, Difficulty.values().length)];
+            Chess.saveSettings();
+        }
+        c.label(settings.difficulty.label() + " " + settings.difficulty.rating(), level.x() + 30, level.y(), level.w() - 60, level.h(), TextStyle.STRONG, Theme.TEXT, Align.CENTER);
+        clock(row.column(1, 2, 8));
+        if (ui.button(in.below(146).top(36), "Challenge the AI champion", "swords", Ui.Kind.PRIMARY)) {
+            int side = Math.random() < 0.5 ? Position.WHITE : Position.BLACK;
+            ChampionSession s = new ChampionSession(ch, settings.difficulty, side, control(), null);
+            boards.show(board, s);
+            Chess.sessions().start(s);
+            boards.sit(board, side);
+            return;
+        }
+        Rect b = in.below(190).top(30);
+        if (ui.button(b.column(0, 3, 6), "Online", "globe", Ui.Kind.NORMAL)) {
+            boards.setTarget(board);
+            ChessScreen.open(Section.ONLINE);
+        }
+        if (ui.button(b.column(1, 3, 6), "Invite", "user-plus", Ui.Kind.NORMAL)) {
+            invite();
+        }
+        if (ui.button(b.column(2, 3, 6), "Local", "users", Ui.Kind.NORMAL)) {
+            twoPlayers();
+        }
+    }
+
+    // ----------------------------------------------------------- Chess.com
+
+    private void noAccount(Rect in) {
+        if (!header(in, board.kind().title)) {
+            return;
+        }
+        Canvas c = ui.c;
+        if (!boards.isMine(board)) {
+            c.label("Nothing is being shown.", in.x(), in.y() + 32, in.w(), 22, TextStyle.BODY, Theme.MUTED, Align.LEFT);
+            return;
+        }
+        ChessComAccount a = Chess.account();
+        boolean loading = a.isLoading();
+        String text = loading ? "Loading the games of " + a.name() + "…" : a.problem() != null ? a.problem()
+                : a.user().isEmpty() ? "Shows the Chess.com games and ratings of a player. Choose whose games you want to see." : a.name() + " has no games in the newest month.";
+        c.paragraph(text, in.x(), in.y() + 40, in.w(), TextStyle.BODY, a.problem() != null && !loading ? Theme.RED : Theme.MUTED);
+        if (ui.button(in.bottom(36), a.user().isEmpty() ? "Choose a player" : "Open the Chess.com page", "monitor-play", Ui.Kind.PRIMARY)) {
+            ChessScreen.open(Section.CHESS_COM);
+        }
+    }
+
+    private void chessCom(Rect in, ChessComSource s) {
+        ChessComAccount a = Chess.account();
+        if (!header(in, a.name())) {
+            return;
+        }
+        Canvas c = ui.c;
+        List<ChessComClient.Stat> stats = a.stats().stream().filter(x -> x.current() > 0 && x.games() > 0).toList();
+        for (int i = 0; i < stats.size(); i++) {
+            Rect t = in.below(34).top(26).column(i, stats.size(), 6);
+            c.round(t.x(), t.y(), t.w(), t.h(), 6, 0xFF1D2027);
+            String icon = switch (stats.get(i).label()) {
+                case "Bullet" -> "rocket";
+                case "Blitz" -> "zap";
+                case "Rapid" -> "timer";
+                default -> "sun";
+            };
+            String value = String.valueOf(stats.get(i).current());
+            float w = c.width(value, TextStyle.STRONG);
+            c.icon(icon, t.cx() - w / 2 - 6, t.cy(), 14, Theme.ACCENT);
+            c.textCentered(value, t.cx() - w / 2 + 6, t.cy(), TextStyle.STRONG, Theme.TEXT);
+        }
+        Rect rest = in.below(68);
+        players(rest, s);
+        ReplaySource r = s.replay();
+        String kind = r == null ? "DAILY · LIVE" : r.record().control().isUnlimited() ? "DAILY" : r.record().control().label();
+        c.label(s.status(), rest.x(), rest.y() + 86, rest.w() - 100, 22, TextStyle.STRONG, Theme.TEXT, Align.LEFT);
+        c.label(kind, rest.right() - 100, rest.y() + 86, 100, 22, TextStyle.SMALL_STRONG, r == null ? Theme.GREEN : Theme.FAINT, Align.RIGHT);
+        Rect row = rest.below(114).top(34);
+        boolean more = s.count() > 1 || s.count() == 1 && s.index() < 0;
+        if (r == null) {
+            if (ui.button(row.column(0, 2, 8), "Previous", "chevron-left", Ui.Kind.NORMAL, more)) {
+                s.skip(-1);
+            }
+            if (ui.button(row.column(1, 2, 8), "Next", "chevron-right", Ui.Kind.NORMAL, more)) {
+                s.skip(1);
+            }
+        } else {
+            if (ui.iconButton(row.column(0, 6, 6), "chevrons-left", null, false, more)) {
+                s.skip(-1);
+            }
+            if (ui.iconButton(row.column(1, 6, 6), "chevron-left", null)) {
+                r.setPlaying(false);
+                r.show(r.shownPly() - 1);
+            }
+            if (ui.iconButton(row.column(2, 6, 6), r.isPlaying() ? "pause" : "play", null, r.isPlaying(), true)) {
+                r.setPlaying(!r.isPlaying());
+            }
+            if (ui.iconButton(row.column(3, 6, 6), "chevron-right", null)) {
+                r.setPlaying(false);
+                r.show(r.shownPly() + 1);
+            }
+            if (ui.iconButton(row.column(4, 6, 6), "chevrons-right", null, false, more)) {
+                s.skip(1);
+            }
+            if (ui.iconButton(row.column(5, 6, 6), "scan-search", null)) {
+                ChessComPage.review(r.record());
+            }
+        }
+        if (hasChoice()) {
+            s.setDaily(ui.segmented(rest.below(154).top(30), s.isDaily() ? 1 : 0, "Finished games", "Daily games") == 1);
         }
     }
 
@@ -243,50 +474,6 @@ final class BoardPanel {
             if (ui.iconButton(row.column(5, 6, 6), "x", null)) {
                 board.setSource(null);
             }
-        }
-    }
-
-    private void idle(Rect in) {
-        Canvas c = ui.c;
-        c.icon(board.kind().icon, in.x() + 11, in.y() + 12, 22, Theme.ACCENT);
-        c.textCentered(board.owner() == null ? board.kind().title : board.owner() + "'s board", in.x() + 32, in.y() + 12, TextStyle.HEADING, Theme.TEXT);
-        if (boards.isMine(board)) {
-            if (ui.iconButton(new Rect(in.right() - 26, in.y(), 26, 26), "trash-2", null)) {
-                boards.remove(board);
-                return;
-            }
-            if (ui.iconButton(new Rect(in.right() - 56, in.y(), 26, 26), "move", null)) {
-                boards.placement().move(board);
-                return;
-            }
-        }
-        TimeControl tc = TimeControl.PRESETS.get(preset);
-        Rect time = in.below(38).top(34);
-        c.round(time.x(), time.y(), time.w(), time.h(), 8, 0xFF1D2027);
-        if (ui.iconButton(time.left(34), "chevron-left", null)) {
-            preset = (preset + TimeControl.PRESETS.size() - 1) % TimeControl.PRESETS.size();
-        }
-        if (ui.iconButton(time.right(34), "chevron-right", null)) {
-            preset = (preset + 1) % TimeControl.PRESETS.size();
-        }
-        String text = tc.label() + "  " + tc.category().label();
-        float w = c.width(text, TextStyle.STRONG);
-        c.icon(TimeControlPicker.icon(tc.category()), time.cx() - w / 2 - 8, time.cy(), 15, TimeControlPicker.color(tc.category()));
-        c.textCentered(text, time.cx() - w / 2 + 6, time.cy(), TextStyle.STRONG, Theme.TEXT);
-        Rect a = in.below(80).top(34);
-        if (ui.button(a, "Two players at this board", "users", Ui.Kind.PRIMARY)) {
-            LocalSession s = new LocalSession(Chess.playerName(), "Guest", tc, null);
-            boards.show(board, s);
-            Chess.sessions().start(s);
-        }
-        Rect b = in.below(120).top(30);
-        if (ui.button(b.column(0, 2, 8), "AI champion", "bot", Ui.Kind.NORMAL)) {
-            boards.setTarget(board);
-            Navigation.champions();
-        }
-        if (ui.button(b.column(1, 2, 8), "Invite a player", "user-plus", Ui.Kind.NORMAL)) {
-            boards.setTarget(board);
-            Navigation.invite();
         }
     }
 

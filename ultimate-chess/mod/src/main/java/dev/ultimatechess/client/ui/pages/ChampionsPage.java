@@ -27,8 +27,8 @@ import net.minecraft.client.Minecraft;
 
 /** Choice of an AI opponent and its strength. */
 public final class ChampionsPage extends Page {
-    private Champion champion = Champion.CARLSEN;
-    private Difficulty difficulty = Difficulty.CASUAL;
+    private Champion champion = Chess.settings().champion();
+    private Difficulty difficulty = Chess.settings().difficulty;
     private int color = 1;
     private int time;
     private final Ui.Scroll scroll = new Ui.Scroll();
@@ -45,7 +45,16 @@ public final class ChampionsPage extends Page {
 
     @Override
     public void opened() {
+        champion = Chess.settings().champion();
+        difficulty = Chess.settings().difficulty;
         count();
+    }
+
+    /** Remembers the opponent for the next time and for the panels of electric boards. */
+    private void remember() {
+        Chess.settings().champion = champion.id();
+        Chess.settings().difficulty = difficulty;
+        Chess.saveSettings();
     }
 
     private void count() {
@@ -89,6 +98,7 @@ public final class ChampionsPage extends Page {
             if (ui.card(r, ch == champion, ch)) {
                 champion = ch;
                 scroll.offset = 0;
+                remember();
                 count();
             }
             float e = Math.min(25, rowHeight * 0.27f);
@@ -140,7 +150,11 @@ public final class ChampionsPage extends Page {
         c.label("Simulated rating about " + difficulty.rating(), s.x(), s.y() + 12, s.w(), 18, TextStyle.SMALL, Theme.FAINT, Align.RIGHT);
         String[] names = java.util.Arrays.stream(Difficulty.values()).map(Difficulty::label).toArray(String[]::new);
         names[2] = "Club";
-        difficulty = Difficulty.values()[ui.segmented(s.below(34).top(34), difficulty.ordinal(), names)];
+        Difficulty chosen = Difficulty.values()[ui.segmented(s.below(34).top(34), difficulty.ordinal(), names)];
+        if (chosen != difficulty) {
+            difficulty = chosen;
+            remember();
+        }
         Rect row = s.below(82);
         c.label("Your color", row.x(), row.y(), 200, 18, TextStyle.SMALL_STRONG, Theme.MUTED, Align.LEFT);
         color = ui.segmented(row.below(22).top(34).left(row.w() * 0.55f), color, "White", "Random", "Black");

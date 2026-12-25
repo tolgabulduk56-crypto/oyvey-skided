@@ -9,6 +9,7 @@ import dev.ultimatechess.client.gfx.Colors;
 import dev.ultimatechess.client.gfx.TextStyle;
 import dev.ultimatechess.client.ui.Dialog;
 import dev.ultimatechess.client.ui.GameView;
+import dev.ultimatechess.client.ui.Navigation;
 import dev.ultimatechess.client.ui.Page;
 import dev.ultimatechess.client.ui.Rect;
 import dev.ultimatechess.client.ui.TextField;
@@ -16,10 +17,12 @@ import dev.ultimatechess.client.ui.Theme;
 import dev.ultimatechess.client.ui.TimeControlPicker;
 import dev.ultimatechess.client.ui.Ui;
 import dev.ultimatechess.client.world.BoardKind;
+import dev.ultimatechess.client.world.BoardPicture;
 import dev.ultimatechess.client.world.WorldBoard;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.chess.TimeControl;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -33,6 +36,7 @@ public final class PlayPage extends Page {
     private final TextField black = new TextField(24);
     private final TextField fen = new TextField(100);
     private final Ui.Scroll scroll = new Ui.Scroll();
+    private final BoardPicture[] pictures = Arrays.stream(BoardKind.values()).map(BoardPicture::new).toArray(BoardPicture[]::new);
 
     public PlayPage() {
         white.set(Chess.playerName());
@@ -82,25 +86,29 @@ public final class PlayPage extends Page {
         ui.panel(r);
         Rect in = r.inset(18, 20);
         c.text("Boards in your world", in.x(), in.y(), TextStyle.HEADING, Theme.TEXT);
+        if (ui.iconButton(new Rect(in.right() - 28, in.y() - 5, 32, 32), "palette", "Woods, pieces, colors and light")) {
+            Navigation.settings(SettingsPage.WORLD);
+        }
         boolean ready = mc.level != null && mc.player != null;
         c.paragraph(ready ? "Choose a board, look at the ground and click. Only players with this mod can see it." : "Join a world first. Then you can put a real board on the ground and sit down at it.",
                 in.x(), in.y() + 26, in.w(), TextStyle.SMALL, Theme.MUTED);
         BoardKind[] kinds = BoardKind.values();
         for (int i = 0; i < kinds.length; i++) {
-            Rect card = in.below(68).row(i, 64, 8);
-            float hot = ui.animate(kinds[i], ready && ui.hover(card), 18);
+            Rect card = in.below(68).row(i, 112, 8);
+            float hot = ui.animate(kinds[i], ui.hover(card), 14);
             c.round(card.x(), card.y(), card.w(), card.h(), 9, Colors.mix(0xFF16181E, Theme.RAISED, hot));
-            c.icon(kinds[i].icon, card.x() + 26, card.cy(), 22, ready ? Theme.ACCENT : Theme.FAINT);
-            c.label(kinds[i].title, card.x() + 52, card.y() + 8, card.w() - 140, 20, TextStyle.STRONG, Theme.TEXT, Align.LEFT);
-            c.paragraph(kinds[i].text, card.x() + 52, card.y() + 27, card.w() - 142, TextStyle.CAPTION, Theme.MUTED);
-            if (ui.button(new Rect(card.right() - 82, card.cy() - 16, 72, 32), "Place", null, Ui.Kind.NORMAL, ready)) {
+            pictures[i].render(ui, card.inset(2).left(172), 24 + 10 * hot, 27, 4.5f - 0.4f * hot);
+            Rect text = card.after(182).inset(0, 12);
+            c.label(kinds[i].title, text.x(), text.y(), text.w() - 10, 20, TextStyle.STRONG, Theme.TEXT, Align.LEFT);
+            c.paragraph(kinds[i].text, text.x(), text.y() + 21, text.w() - 14, TextStyle.SMALL, Theme.MUTED);
+            if (ui.button(new Rect(text.x(), card.bottom() - 40, 92, 30), "Place", null, Ui.Kind.NORMAL, ready)) {
                 Chess.boards().placement().start(kinds[i]);
                 return;
             }
         }
         List<WorldBoard> boards = new ArrayList<>(Chess.boards().own());
         boards.addAll(Chess.boards().present());
-        Rect rest = in.below(68 + 3 * 72 + 10);
+        Rect rest = in.below(68 + 3 * 120 + 6);
         c.separator(rest.x(), rest.y(), rest.w(), Theme.BORDER);
         c.label("In this world", rest.x(), rest.y() + 10, rest.w(), 18, TextStyle.SMALL_STRONG, Theme.MUTED, Align.LEFT);
         Rect list = rest.below(34);

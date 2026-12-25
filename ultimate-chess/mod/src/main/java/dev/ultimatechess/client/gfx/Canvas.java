@@ -43,6 +43,7 @@ public final class Canvas {
     private float clipX1;
     private float clipY1;
     private final Deque<float[]> clips = new ArrayDeque<>();
+    private final List<Placed> pictures = new ArrayList<>();
 
     /** Starts a new picture of the given size in pixels. The previous one stays valid until the next call. */
     public void begin(float scale, float width, float height) {
@@ -54,6 +55,7 @@ public final class Canvas {
         alpha = 1;
         dx = dy = 0;
         clips.clear();
+        pictures.clear();
         clipX0 = clipY0 = 0;
         clipX1 = width;
         clipY1 = height;
@@ -61,6 +63,21 @@ public final class Canvas {
 
     public QuadBuffer quads() {
         return quads;
+    }
+
+    /** A picture, its area in pixels and the number of vertices that lie below it. */
+    record Placed(Picture picture, int vertices, float x0, float y0, float x1, float y1) {
+    }
+
+    List<Placed> pictures() {
+        return pictures;
+    }
+
+    /** Places a picture above everything drawn so far. Pictures cannot be clipped or faded. */
+    public void picture(float x, float y, float w, float h, Picture p) {
+        if (alpha > 0.99f) {
+            pictures.add(new Placed(p, quads.vertices(), px(x), py(y), px(x + w), py(y + h)));
+        }
     }
 
     /** Pixels per layout unit. */

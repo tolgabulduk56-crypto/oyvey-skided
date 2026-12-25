@@ -5,6 +5,7 @@ import dev.ultimatechess.client.game.LocalSession;
 import dev.ultimatechess.client.ui.ChessScreen;
 import dev.ultimatechess.client.ui.Navigation;
 import dev.ultimatechess.client.ui.Section;
+import dev.ultimatechess.client.ui.pages.SettingsPage;
 import dev.ultimatechess.client.world.BoardKind;
 import dev.ultimatechess.client.world.WorldBoard;
 import dev.ultimatechess.core.analysis.GameAnalyzer;
@@ -44,6 +45,7 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         });
         scene("play", this::play);
         scene("pages", this::pages);
+        scene("settings", this::settings);
         scene("online", () -> new OnlineScene(context, this::shot).run());
         scene("boards", this::boards);
         context.setScreen(TitleScreen::new);
@@ -139,6 +141,40 @@ public final class ChessClientGameTest implements FabricClientGameTest {
         shot("explorer");
         context.runOnClient(mc -> ChessScreen.show(Section.CHAMPIONS));
         shot("champions");
+    }
+
+    private void click(double x, double y) {
+        context.getInput().setCursorPos(x, y);
+        context.waitTicks(2);
+        context.getInput().pressMouse(0);
+        context.waitTicks(3);
+    }
+
+    /** Opens every tab of the settings and changes a few of them with the mouse. */
+    private void settings() {
+        String[] names = {"world", "screen", "playing", "engine", "sound", "online", "data"};
+        for (int i = 0; i < names.length; i++) {
+            int tab = i;
+            context.runOnClient(mc -> Navigation.settings(tab));
+            context.waitTicks(10);
+            shot("settings-" + names[i]);
+        }
+        context.runOnClient(mc -> Navigation.settings(SettingsPage.WORLD));
+        context.waitTicks(3);
+        // Marble, blocky pieces on wooden boards.
+        click(228 + 18 + 2.5 * 135, 20 + 88 + 16 + 22 + 30);
+        click(228 + 18 + 210, 20 + 88 + 16 + 22 + 70 + 30);
+        shot("settings-changed");
+        context.runOnClient(mc -> System.out.println("SETTINGS wood=" + Chess.settings().wood + " file=" + java.nio.file.Files.exists(Chess.directory().resolve("settings.json"))));
+        context.runOnClient(mc -> Navigation.settings(SettingsPage.ENGINE));
+        context.waitTicks(3);
+        click(228 + 18 + 75, 20 + 88 + 16 + 254 + 18);
+        context.waitTicks(60);
+        shot("settings-engine-tested");
+        context.runOnClient(mc -> {
+            Chess.resetSettings();
+            Chess.boards().restyle();
+        });
     }
 
     /** Looks from one point to another. */

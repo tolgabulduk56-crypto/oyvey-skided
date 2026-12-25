@@ -17,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +38,8 @@ import java.util.concurrent.Executors;
 public final class ChessComClient implements AutoCloseable {
     public static final String PRODUCTION = "https://api.chess.com";
     private static final int MAX_BODY = 40 * 1024 * 1024;
-    private static final int CACHE_SIZE = 60;
+    /** Characters kept for answers that may come again; months with many games are large. */
+    private static final int CACHE_SIZE = 12 * 1024 * 1024;
     /** Even fresh answers may be reused for this long; the API itself caches for hours. */
     private static final long REUSE_MILLIS = 60_000;
 
@@ -77,12 +79,7 @@ public final class ChessComClient implements AutoCloseable {
     private final String base;
     private final HttpClient http;
     private final ExecutorService queue;
-    private final Map<String, Cached> cache = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
-            return size() > CACHE_SIZE;
-        }
-    };
+    private final Map<String, Cached> cache = new LinkedHashMap<>(16, 0.75f, true);
     private long blockedUntil;
 
     public ChessComClient() {
@@ -260,11 +257,11 @@ public final class ChessComClient implements AutoCloseable {
                     if (r.body().length() > MAX_BODY) {
                         throw new ChessComException("The answer from Chess.com is too large.");
                     }
-                    cache.put(url, new Cached(r.headers().firstValue("ETag").orElse(null), r.headers().firstValue("Last-Modified").orElse(null), r.body(), System.currentTimeMillis()));
+                    remember(url, new Cached(r.headers().firstValue("ETag").orElse(null), r.headers().firstValue("Last-Modified").orElse(null), r.body(), System.currentTimeMillis()));
                     return JsonParser.parseString(r.body()).getAsJsonObject();
                 }
                 case 304 -> {
-                    cache.put(url, new Cached(known.etag, known.lastModified, known.body, System.currentTimeMillis()));
+                    remember(url, new Cached(known.etag, known.lastModified, known.body, System.currentTimeMillis()));
                     return JsonParser.parseString(known.body).getAsJsonObject();
                 }
                 case 404, 410 -> throw new ChessComException("Chess.com has no data for this player.");
@@ -284,6 +281,15 @@ public final class ChessComClient implements AutoCloseable {
                     throw new ChessComException("Chess.com answered with error " + r.statusCode() + ".");
                 }
             }
+        }
+    }
+
+    private void remember(String url, Cached answer) {
+        cache.put(url, answer);
+        long size = cache.values().stream().mapToLong(c -> c.body.length()).sum();
+        for (Iterator<Cached> i = cache.values().iterator(); size > CACHE_SIZE && cache.size() > 1; ) {
+            size -= i.next().body.length();
+            i.remove();
         }
     }
 

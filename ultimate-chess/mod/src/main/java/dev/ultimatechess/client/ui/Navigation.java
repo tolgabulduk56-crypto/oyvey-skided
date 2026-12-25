@@ -6,6 +6,7 @@ import dev.ultimatechess.client.ui.pages.ExplorerPage;
 import dev.ultimatechess.client.ui.pages.OnlinePage;
 import dev.ultimatechess.client.ui.pages.PuzzlePage;
 import dev.ultimatechess.client.ui.pages.ReviewPage;
+import dev.ultimatechess.client.ui.pages.SettingsPage;
 import dev.ultimatechess.core.chess.ChessGame;
 import dev.ultimatechess.core.opening.OpeningBook;
 import java.util.Set;
@@ -61,6 +62,12 @@ public final class Navigation {
     public static void train(OpeningBook.Opening opening, int side) {
         ((PuzzlePage) Section.PUZZLES.page()).train(opening, side);
         ChessScreen.open(Section.PUZZLES);
+    }
+
+    /** @param tab one of the constants of {@link SettingsPage} */
+    public static void settings(int tab) {
+        ((SettingsPage) Section.SETTINGS.page()).show(tab);
+        ChessScreen.open(Section.SETTINGS);
     }
 
     /** Opens the form for an invitation to a friendly game. */

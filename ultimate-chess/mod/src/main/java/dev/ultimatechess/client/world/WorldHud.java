@@ -76,8 +76,8 @@ public final class WorldHud {
             c.label("Draw offered · " + Keys.MENU.getTranslatedKeyMessage().getString() + " to answer", in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
         } else if (s instanceof GameSession g && g.notice() != null) {
             c.label(g.notice(), in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL, Theme.ACCENT, Align.RIGHT);
-        } else if (s.game().size() > 0) {
-            int n = s.game().size();
+        } else if (s.shownPly() > 0) {
+            int n = s.shownPly();
             String last = (n + 1) / 2 + (n % 2 == 1 ? ". " : "… ") + s.game().plies().get(n - 1).san();
             c.label(last, in.x(), in.bottom() - 22, in.w(), 22, TextStyle.SMALL_STRONG, Theme.TEXT, Align.RIGHT);
         }

@@ -2,6 +2,8 @@ package dev.ultimatechess.client.world;
 
 import dev.ultimatechess.client.Chess;
 import dev.ultimatechess.client.Settings;
+import dev.ultimatechess.client.chesscom.ChessComAccount;
+import dev.ultimatechess.client.chesscom.ChessComSource;
 import dev.ultimatechess.client.game.BoardSource;
 import dev.ultimatechess.client.game.DemoSource;
 import dev.ultimatechess.client.game.GameSession;
@@ -15,6 +17,7 @@ import dev.ultimatechess.client.ui.Toasts;
 import dev.ultimatechess.core.chess.Move;
 import dev.ultimatechess.core.chess.Position;
 import dev.ultimatechess.core.direct.DirectMessage;
+import dev.ultimatechess.core.library.GameRecord;
 import dev.ultimatechess.core.protocol.BoardInfo;
 import dev.ultimatechess.core.util.JsonFile;
 import java.io.IOException;
@@ -78,7 +81,8 @@ public final class Boards {
     private int ticks;
 
     public void initialize() {
-        renderer = new BoardRenderer(this);
+        renderer = new BoardRenderer(this, true);
+        BoardPicture.register(this);
     }
 
     // ------------------------------------------------------------ storage
@@ -508,8 +512,11 @@ public final class Boards {
             }
         }
         for (WorldBoard b : own) {
-            if (b.source() instanceof ReplaySource r) {
-                r.tick();
+            if (b.kind() == BoardKind.CHESS_COM) {
+                follow(b, mc.player);
+            }
+            if (b.source() instanceof ReplaySource || b.source() instanceof ChessComSource) {
+                b.source().tick();
             }
         }
         if (mc.player != null && !seat.isSeated() && !mc.player.getAbilities().flying && !mc.player.isSpectator() && !mc.player.isPassenger()) {
@@ -518,6 +525,36 @@ public final class Boards {
                     keepOut(b, mc.player);
                 }
             }
+        }
+    }
+
+    /** Keeps a Chess.com board supplied with games while the player is near it. */
+    private static void follow(WorldBoard b, LocalPlayer p) {
+        ChessComAccount a = Chess.account();
+        if (p != null && p.position().distanceTo(b.pos()) < 48) {
+            a.watch();
+        }
+        boolean feed = b.source() instanceof ChessComSource;
+        if (b.source() == null) {
+            b.setSource(ChessComSource.of(a));
+        } else if (feed && a.latest().isEmpty() && a.ongoing().isEmpty()) {
+            b.setSource(null);
+        }
+    }
+
+    /** The own Chess.com board that is closest to the player, or null. */
+    public WorldBoard nearestChessCom() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p == null ? null : own.stream().filter(b -> b.kind() == BoardKind.CHESS_COM)
+                .min(java.util.Comparator.comparingDouble(b -> b.pos().distanceTo(p.position()))).orElse(null);
+    }
+
+    /** Replays a certain game on a Chess.com board. */
+    public void showChessCom(WorldBoard b, GameRecord g) {
+        ChessComSource s = b.source() instanceof ChessComSource x ? x : ChessComSource.of(Chess.account());
+        if (s != null) {
+            s.show(g);
+            b.setSource(s);
         }
     }
 
