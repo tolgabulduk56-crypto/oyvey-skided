@@ -23,7 +23,6 @@ fabricApi {
         modId = 'ultimatechess-test'
         enableGameTests = false
         enableClientGameTests = true
-        eula = true
     }
 }
 
@@ -40,6 +39,9 @@ dependencies {
     implementation(project(':server')) { transitive = false }
     // Lets a player host a private online server from inside the game (slf4j is provided by Minecraft).
     include(implementation("org.java-websocket:Java-WebSocket:${java_websocket_version}") { transitive = false })
+
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    productionRuntimeMods fabricApi.module('fabric-client-gametest-api-v1', fabric_api_version)
 }
 
 processResources {
@@ -48,10 +50,60 @@ processResources {
     filesMatching('fabric.mod.json') { expand props }
 }
 
+// The GPL asks for the engine's source next to its executables, wherever the JAR goes.
+def stockfishSource = tasks.register('stockfishSource', Zip) {
+    from rootProject.file('engines/stockfish')
+    archiveFileName = 'stockfish-11-source.zip'
+    destinationDirectory = layout.buildDirectory.dir('stockfish')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 jar {
     // The core library and the embeddable server live in the same JAR as the mod.
     from project(':core').sourceSets.main.output
     from project(':server').sourceSets.main.output
     dependsOn ':core:classes', ':server:classes'
     from(rootProject.file('LICENSE')) { rename { "LICENSE_ultimate-chess" } }
+    from(rootProject.file('THIRD_PARTY.md')) { into 'META-INF/licenses' }
+    from(rootProject.file('licenses')) {
+        into 'META-INF/licenses'
+        exclude 'Gson-*'
+    }
+    from(rootProject.file('engines/stockfish/Copying.txt')) {
+        into 'META-INF/licenses'
+        rename { 'Stockfish-GPL-3.0.txt' }
+    }
+    from(stockfishSource) { into 'META-INF/licenses' }
+}
+
+// The in-game tests against the finished JAR in a normal Fabric installation instead of the development one:
+// ./gradlew :mod:runProductionClientTest
+def gametestJar = tasks.register('gametestJar', Jar) {
+    from sourceSets.gametest.output
+    archiveClassifier = 'gametest-dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+def remapGametestJar = tasks.register('remapGametestJar', net.fabricmc.loom.task.RemapJarTask) {
+    inputFile = gametestJar.flatMap { it.archiveFile }
+    classpath.from sourceSets.gametest.compileClasspath
+    archiveClassifier = 'gametest'
+    destinationDirectory = layout.buildDirectory.dir('gametest')
+    addNestedDependencies = false
+}
+
+tasks.register('runProductionClientTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from remapGametestJar
+    jvmArgs.add '-Dfabric.client.gametest'
+    // UCHESS_RUN gives runs at the same time their own folder.
+    def name = (System.getenv('UCHESS_RUN') ?: '').replaceAll('[^a-z0-9]', '')
+    def dir = layout.buildDirectory.dir('run/production' + (name ? '-' + name : ''))
+    runDir = dir
+    useXVFB = false
+    doFirst {
+        // Every run starts like a fresh installation.
+        delete dir
+        mkdir dir
+    }
 }

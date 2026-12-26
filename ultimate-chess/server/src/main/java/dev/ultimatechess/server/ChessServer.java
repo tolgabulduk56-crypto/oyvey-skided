@@ -187,7 +187,9 @@ public final class ChessServer implements AutoCloseable {
         public void onOpen(WebSocket socket, ClientHandshake handshake) {
             String address = socket.getRemoteSocketAddress() == null ? "?" : socket.getRemoteSocketAddress().getAddress().getHostAddress();
             if (config.trustProxy() && !handshake.getFieldValue("X-Forwarded-For").isBlank()) {
-                address = handshake.getFieldValue("X-Forwarded-For").split(",")[0].trim();
+                // The proxy appends the address it saw; everything before it was sent by the client and proves nothing.
+                String forwarded = handshake.getFieldValue("X-Forwarded-For");
+                address = forwarded.substring(forwarded.lastIndexOf(',') + 1).trim();
             }
             String household = hash(address);
             String host = Protocol.host(handshake.getFieldValue("Host"));

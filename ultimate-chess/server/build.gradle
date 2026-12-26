@@ -35,6 +35,12 @@ tasks.register('serverJar', Jar) {
     from sourceSets.main.output
     dependsOn configurations.runtimeClasspath
     from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    from(rootProject.file('LICENSE')) { rename { 'LICENSE_ultimate-chess' } }
+    from(rootProject.file('licenses')) {
+        into 'META-INF/licenses'
+        include 'Gson-*', 'Java-WebSocket-*'
+    }
+    exclude 'assets/**' // engine, puzzles and openings are only needed by the mod
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class', 'META-INF/versions/*/module-info.class'
 }
 assemble.dependsOn serverJar

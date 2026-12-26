@@ -72,8 +72,14 @@ public final class OnlinePage extends Page {
             c.icon("triangle-alert", warn.cx(), warn.cy(), 16, Theme.ORANGE);
             ui.tooltip(warn, "This connection is not encrypted. Use a wss:// address for servers on the internet.");
         }
-        tab = ui.tabs(area.below(62).top(38), tab, "Play", "Watch live games" + (online.games() > 0 ? " (" + online.games() + ")" : ""));
+        String watch = "Watch live games" + (online.games() > 0 ? " (" + online.games() + ")" : "");
+        Rect tabs = area.below(62).top(38);
+        tab = online.host().isRunning() ? ui.tabs(tabs, tab, "Play", watch, "Your server") : ui.tabs(tabs, Math.min(tab, 1), "Play", watch);
         Rect body = area.below(114);
+        if (tab == 2) {
+            hosted(ui, body.top(236), online.host());
+            return;
+        }
         if (tab == 1) {
             live(ui, body, online);
             return;
@@ -157,6 +163,16 @@ public final class OnlinePage extends Page {
         }
     }
 
+    private static void hosted(Ui ui, Rect r, LocalHost host) {
+        Canvas c = ui.c;
+        ui.panel(r);
+        Rect in = r.inset(18, 16);
+        c.text("Your chess server", in.x(), in.y(), TextStyle.HEADING, Theme.TEXT);
+        c.paragraph("It runs for as long as Minecraft is open. Friends elsewhere need a port forwarding in your router (TCP port " + host.port() + ") or a tunnel. Players, ratings and games are kept on this computer.",
+                in.x(), in.y() + 28, in.w(), TextStyle.SMALL, Theme.MUTED);
+        running(ui, in.below(80).top(38), in.below(132), host);
+    }
+
     /** State of the hosted server with addresses to share. */
     private static void running(Ui ui, Rect row, Rect below, LocalHost host) {
         Canvas c = ui.c;
@@ -188,7 +204,6 @@ public final class OnlinePage extends Page {
         Canvas c = ui.c;
         ui.panel(r);
         Rect in = r.inset(18, 16);
-        LocalHost host = online.host();
         ServerMessage.Seeking seeking = online.seeking();
         OnlineSession running = online.running();
         if (running != null) {
@@ -232,9 +247,6 @@ public final class OnlinePage extends Page {
             online.seek(time.value(), ranked);
         }
         c.paragraph("Engine, hints and coach are switched off during online games. Afterwards every game can be reviewed for free.", in.x(), in.y() + y + 88, in.w(), TextStyle.SMALL, Theme.FAINT);
-        if (host.isRunning()) {
-            running(ui, in.bottom(100).top(38), in.bottom(56), host);
-        }
     }
 
     private static boolean kind(Ui ui, Rect r, boolean rankedKind, boolean on, boolean usable) {

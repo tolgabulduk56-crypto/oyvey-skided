@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -66,12 +67,17 @@ final class ChessComScene {
         context.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
         context.waitFor(mc -> Chess.account().problem() != null, 200);
         shot.accept("chesscom-unknown");
-        context.getInput().holdControl();
-        context.getInput().pressKey(GLFW.GLFW_KEY_A);
-        context.getInput().releaseControl();
+        // Fabric's test input sends every key without modifiers, so Ctrl+A is made here.
+        context.runOnClient(mc -> check(mc.screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_A, 0, GLFW.GLFW_MOD_CONTROL)), "Ctrl+A was not used"));
         context.getInput().typeChars("Minecraft_Magnate");
         context.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
-        context.waitFor(mc -> Chess.account().player() != null && !Chess.account().isLoading() && !Chess.account().games().isEmpty(), 200);
+        try {
+            context.waitFor(mc -> Chess.account().player() != null && !Chess.account().isLoading() && !Chess.account().games().isEmpty(), 200);
+        } catch (AssertionError e) {
+            shot.accept("chesscom-failed");
+            throw new AssertionError(context.computeOnClient(mc -> "Not loaded: user " + Chess.account().user() + ", player " + Chess.account().player() + ", problem " + Chess.account().problem()
+                    + ", loading " + Chess.account().isLoading() + ", months " + Chess.account().months() + ", games " + Chess.account().games().size()), e);
+        }
         context.runOnClient(mc -> {
             check(Chess.account().games().size() == games.size() - 6, "Games of the newest month: " + Chess.account().games().size());
             check(Chess.account().stats().size() == 5, "Ratings: " + Chess.account().stats());

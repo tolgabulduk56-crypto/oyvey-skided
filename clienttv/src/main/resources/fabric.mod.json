@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "clienttv",
+  "version": "${version}",
+  "name": "Client TV",
+  "description": "Place TVs that only you can see and watch YouTube or any website on them, on any server. Nothing to install on the server.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.clienttv.client.ClientTv"]
+  },
+  "mixins": ["clienttv.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "java": ">=21"
+  }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Test video page</title>
+<style>
+  body { margin: 0; font: 24px sans-serif; background: #fff; color: #111; }
+  header { position: fixed; inset: 0 0 auto 0; height: 60px; background: #c00; color: #fff; z-index: 2000; }
+  .page { transform: translateX(0); padding-top: 60px; display: flex; contain: layout; }
+  .player { position: relative; width: 640px; height: 360px; overflow: hidden; border-radius: 12px; }
+  .player video { position: absolute; left: 10px; top: 5px; width: 600px; height: 340px; }
+  .controls { position: absolute; left: 0; bottom: 0; }
+  button, a { font-size: 24px; padding: 12px; display: inline-block; }
+  aside { padding: 20px; }
+</style>
+<header>Site header</header>
+<div class="page">
+  <div id="movie_player" class="player">
+    <div class="html5-video-container"><video src="test.webm" autoplay loop></video></div>
+    <div class="controls"><button id="full">Full screen</button></div>
+  </div>
+  <aside>
+    <a id="popup" href="other.html" target="_blank">Open in a new window</a>
+    <input id="text" placeholder="Type here">
+  </aside>
+</div>
+<script>
+  // The title tells the checks what the page received.
+  const video = document.querySelector('video');
+  const text = document.getElementById('text');
+  const report = () => { document.title = `volume=${video.volume.toFixed(2)} muted=${video.muted} typed=${text.value}`; };
+  video.addEventListener('volumechange', report);
+  text.addEventListener('input', report);
+  document.getElementById('full').onclick = () => document.getElementById('movie_player').requestFullscreen();
+</script>
+</html>

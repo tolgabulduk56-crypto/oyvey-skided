@@ -90,17 +90,18 @@ public final class LeaderboardPage extends Page {
         }
         c.label("#", in.x(), in.y(), 40, 18, TextStyle.CAPTION, Theme.FAINT, Align.CENTER);
         c.label("Player", in.x() + 52, in.y(), 200, 18, TextStyle.CAPTION, Theme.FAINT, Align.LEFT);
-        c.label("Games", in.right() - 170, in.y(), 70, 18, TextStyle.CAPTION, Theme.FAINT, Align.RIGHT);
-        c.label("Rating", in.right() - 94, in.y(), 80, 18, TextStyle.CAPTION, Theme.FAINT, Align.RIGHT);
         List<ServerMessage.Rank> top = board.top() == null ? List.of() : board.top();
         Rect foot = in.bottom(44);
         Rect view = in.below(24).above(52);
+        float width = view.w() - (top.size() * ROW > view.h() ? 12 : 0); // room for the scroll bar
+        c.label("Games", in.x() + width - 156, in.y(), 70, 18, TextStyle.CAPTION, Theme.FAINT, Align.RIGHT);
+        c.label("Rating", in.x() + width - 94, in.y(), 80, 18, TextStyle.CAPTION, Theme.FAINT, Align.RIGHT);
         if (top.isEmpty()) {
             ui.empty(view, "trophy", "Still empty", "Players appear here after five ranked " + category.label() + " games, once their rating is reliable.");
         }
         ui.beginScroll(scroll, view, top.size() * ROW);
         for (int i = 0; i < top.size(); i++) {
-            Rect row = new Rect(view.x(), view.y() + i * ROW, view.w() - (top.size() * ROW > view.h() ? 12 : 0), ROW - 4);
+            Rect row = new Rect(view.x(), view.y() + i * ROW, width, ROW - 4);
             if (c.isVisible(row.x(), row.y(), row.w(), row.h())) {
                 rank(ui, row, top.get(i), online);
             }
@@ -113,7 +114,7 @@ public final class LeaderboardPage extends Page {
         } else if (you == null) {
             c.label("Play at least five ranked " + category.label() + " games to get a place.", foot.x(), foot.y(), foot.w(), foot.h(), TextStyle.SMALL, Theme.FAINT, Align.CENTER);
         } else {
-            rank(ui, foot.below(4), you, online);
+            rank(ui, foot.below(4).left(width), you, online);
         }
     }
 

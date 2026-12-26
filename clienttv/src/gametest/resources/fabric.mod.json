@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "clienttv-gametest",
+  "version": "1.0.0",
+  "name": "Client TV checks",
+  "environment": "client",
+  "entrypoints": {
+    "main": ["dev.clienttv.gametest.TestSettings"],
+    "fabric-client-gametest": ["dev.clienttv.gametest.TvGameTest"]
+  },
+  "depends": { "clienttv": "*" }
+}

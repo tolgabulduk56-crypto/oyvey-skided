@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.ultimatechess.gametest.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["SessionServiceMixin"],
+  "client": ["ChatComponentAccessor", "SessionServiceMixin"],
   "injectors": { "defaultRequire": 1 }
 }

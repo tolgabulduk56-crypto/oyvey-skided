@@ -60,11 +60,15 @@ public final class Ui {
         int frame;
     }
 
+    /** Either a key or typed text. */
+    private record Input(KeyEvent key, String text) {
+    }
+
     public final Canvas c = new Canvas();
     private final Map<Object, Anim> animations = new HashMap<>();
     private final List<Overlay> overlays = new ArrayList<>();
-    private final List<KeyEvent> keys = new ArrayList<>();
-    private final StringBuilder typed = new StringBuilder();
+    /** Keys and typed text in the order they came in: a slow frame can receive several at once. */
+    private final List<Input> inputs = new ArrayList<>();
     private final List<float[]> hitClips = new ArrayList<>();
     private float width;
     private float height;
@@ -124,11 +128,15 @@ public final class Ui {
     }
 
     public void key(KeyEvent e) {
-        keys.add(e);
+        inputs.add(new Input(e, null));
     }
 
     public void type(String s) {
-        typed.append(s);
+        inputs.add(new Input(null, s));
+    }
+
+    private boolean takeKey(int key) {
+        return inputs.removeIf(i -> i.key != null && i.key.key() == key);
     }
 
     /** Panels in the world stay quiet, the board itself makes the sounds there. */
@@ -168,7 +176,7 @@ public final class Ui {
     }
 
     private boolean escapePressed(boolean consume) {
-        return consume && overlays.get(overlays.size() - 1).closesOutside() && keys.removeIf(k -> k.key() == GLFW.GLFW_KEY_ESCAPE);
+        return consume && overlays.get(overlays.size() - 1).closesOutside() && takeKey(GLFW.GLFW_KEY_ESCAPE);
     }
 
     /** Draws overlays and the tooltip and forgets the events of this frame. */
@@ -200,8 +208,7 @@ public final class Ui {
         if (released) {
             active = null;
         }
-        keys.clear();
-        typed.setLength(0);
+        inputs.clear();
         if (frame % 256 == 0) {
             animations.values().removeIf(a -> frame - a.frame > 200);
         }
@@ -316,7 +323,7 @@ public final class Ui {
 
     /** Whether a key was pressed and no text box wants it. */
     public boolean keyPressed(int key) {
-        return enabled() && focus == null && keys.removeIf(k -> k.key() == key);
+        return enabled() && focus == null && takeKey(key);
     }
 
     /** Marks an area as clickable; true when a click on it was completed. */
@@ -619,16 +626,19 @@ public final class Ui {
         if (focused) {
             focusSeen = true;
             if (enabled()) {
-                if (!typed.isEmpty()) {
-                    field.type(typed.toString());
-                    typed.setLength(0);
-                }
-                keys.removeIf(k -> {
-                    if (k.key() == GLFW.GLFW_KEY_ESCAPE || k.key() == GLFW.GLFW_KEY_TAB) {
+                inputs.removeIf(i -> {
+                    if (focus != field) {
+                        return false;
+                    }
+                    if (i.key == null) {
+                        field.type(i.text);
+                        return true;
+                    }
+                    if (i.key.key() == GLFW.GLFW_KEY_ESCAPE || i.key.key() == GLFW.GLFW_KEY_TAB) {
                         focus = null;
                         return true;
                     }
-                    return field.key(k);
+                    return field.key(i.key);
                 });
             }
         }

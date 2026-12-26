@@ -22,8 +22,8 @@ import dev.ultimatechess.core.protocol.BoardInfo;
 import dev.ultimatechess.core.protocol.ClientMessage;
 import dev.ultimatechess.core.protocol.ServerMessage;
 import dev.ultimatechess.core.protocol.WorldRoom;
+import dev.ultimatechess.gametest.mixin.ChatComponentAccessor;
 import dev.ultimatechess.server.ChessServer;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -34,9 +34,7 @@ import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.util.HttpUtil;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -145,15 +143,7 @@ final class MultiplayerScene {
     }
 
     private List<String> chat() {
-        return context.computeOnClient(mc -> {
-            try {
-                Field f = ChatComponent.class.getDeclaredField("allMessages");
-                f.setAccessible(true);
-                return ((List<?>) f.get(mc.gui.getChat())).stream().map(m -> ((GuiMessage) m).content().getString()).toList();
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
-        });
+        return context.computeOnClient(mc -> ((ChatComponentAccessor) mc.gui.getChat()).ultimatechessTest$messages().stream().map(m -> m.content().getString()).toList());
     }
 
     private DirectSession direct() {
@@ -415,6 +405,7 @@ final class MultiplayerScene {
         context.waitFor(mc -> Chess.online().isOnline() && Chess.online().host().isRunning(), 200);
         context.waitTicks(20);
         context.runOnClient(mc -> check(Chess.online().isGuest() && Chess.online().name().equals("~" + me) && Chess.online().host().connections() == 1, "Connected as " + Chess.online().name()));
+        clickAt(480, 100);
         shot.accept("host-running");
         context.runOnClient(mc -> {
             Chess.online().host().stop();
