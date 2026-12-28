@@ -86,6 +86,9 @@ event("Player", "CharacterAdded")
 event("Humanoid", "Died")
 event("GuiButton", "Activated")
 event("UserInputService", "InputBegan")
+for _, name in { "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up" } do
+	event("GuiButton", name)
+end
 event("RunService", "RenderStepped")
 event("Instance", "ChildAdded")
 event("Instance", "DescendantAdded")
@@ -230,6 +233,7 @@ local Players = place:GetService("Players")
 local cam = Instance.new("Camera")
 cam.Parent = workspace
 workspace.CurrentCamera = cam
+place:GetService("UserInputService").KeyboardEnabled = true
 
 local cache = {}
 local env
@@ -1194,7 +1198,7 @@ check(gui:FindFirstChild("Accueil", true).Visible, "l'ordinateur s'ouvre sur l'a
 snap("hud_accueil", gui)
 for _, tab in { "succes", "talents", "robux", "equipe", "fournitures" } do
 	for _, b in gui:GetDescendants() do
-		if b.ClassName == "TextButton" and ((tab == "succes" and string.find(b.Text, "🏆 Succès", 1, true)) or (tab == "talents" and string.find(b.Text, "🧬", 1, true)) or (tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
+		if b.Name == "Onglet_" .. tab then
 			signal(b, "Activated"):Fire()
 		end
 	end

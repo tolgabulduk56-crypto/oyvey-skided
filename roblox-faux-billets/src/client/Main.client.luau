@@ -83,6 +83,22 @@ local function sound(file: string, volume: number): Sound
 	return make("Sound", SoundService, { SoundId = "rbxasset://sounds/" .. file, Volume = volume })
 end
 local ping, click = sound("electronicpingshort.wav", 0.4), sound("clickfast.wav", 0.5)
+-- Bouton vivant : grossit au survol, s'enfonce à l'appui
+local function juicy(b: GuiButton)
+	local scale = make("UIScale", b, {})
+	for event, size in pairs({ MouseEnter = 1.04, MouseLeave = 1, MouseButton1Down = 0.94, MouseButton1Up = 1 }) do
+		(b :: any)[event]:Connect(function()
+			tween(scale, 0.1, { Scale = size })
+		end)
+	end
+end
+-- Fenêtre qui s'ouvre en rebondissant
+local function pop(window: GuiObject)
+	local scale = window:FindFirstChildOfClass("UIScale") or make("UIScale", window, {})
+	scale.Scale = 0.88
+	tween(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
 local muted = false
 local function play(s: Sound, speed: number)
 	if muted then
@@ -100,6 +116,7 @@ local rootScale = make("UIScale", root, {})
 -- Haut, centre : argent, suspicion, puis l'objectif
 local cashPill = frame(root, UDim2.new(0.5, 0, 0, 8), UDim2.fromOffset(300, 54), Vector2.new(0.5, 0), INK, 27)
 outline(cashPill, GOLD, 4)
+make("UIGradient", cashPill, { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), rgb(150, 190, 180)) })
 local coin = frame(cashPill, UDim2.fromOffset(6, 6), UDim2.fromOffset(42, 42), Vector2.zero, GOLD, 21)
 label(coin, 0, 0, 42, 42, "$", 30, INK, TITLE, Enum.TextXAlignment.Center)
 local cashText = label(cashPill, 52, 2, 226, 50, "0 $", 36, GOLD, TITLE, Enum.TextXAlignment.Center)
@@ -114,17 +131,20 @@ muteButton.Activated:Connect(function()
 	muteButton.Text = if muted then "🔇" else "🔊"
 end)
 
-local heatBox = frame(root, UDim2.new(0.5, 0, 0, 70), UDim2.fromOffset(240, 24), Vector2.new(0.5, 0), INK, 12)
-local _, heatFill = bar(heatBox, 3, 3, 234, 18, GREEN)
-local heatText = label(heatBox, 0, 0, 240, 24, "Suspicion 0 %", 14, WHITE, BODY, Enum.TextXAlignment.Center)
+local heatBox = frame(root, UDim2.new(0.5, 0, 0, 69), UDim2.fromOffset(276, 26), Vector2.new(0.5, 0), INK, 13)
+outline(heatBox, INK, 2)
+local _, heatFill = bar(heatBox, 3, 3, 270, 20, GREEN)
+local heatText = label(heatBox, 0, 0, 276, 26, "Suspicion 0 %", 14, WHITE, BODY, Enum.TextXAlignment.Center)
 heatText.ZIndex = 5
 
 local goalBox = frame(root, UDim2.new(0.5, 0, 0, 102), UDim2.fromOffset(500, 34), Vector2.new(0.5, 0), WHITE, 17)
 outline(goalBox, INK, 3)
-local goalText = label(goalBox, 14, 0, 472, 34, "", 16, INK, BODY, Enum.TextXAlignment.Center)
+local goalTag = frame(goalBox, UDim2.fromOffset(4, 4), UDim2.fromOffset(38, 26), Vector2.zero, GOLD, 13)
+label(goalTag, 0, 0, 38, 26, "🎯", 16, INK, BODY, Enum.TextXAlignment.Center)
+local goalText = label(goalBox, 46, 0, 440, 34, "", 16, INK, BODY, Enum.TextXAlignment.Center)
 
 -- Page d'accueil de l'ordinateur : le billet en cours, les missions, le cadeau et le résumé
-local side = make("Frame", nil, { Name = "Accueil", Position = UDim2.fromOffset(166, 66), Size = UDim2.fromOffset(676, 480), BackgroundTransparency = 1 })
+local side = make("Frame", nil, { Name = "Accueil", Position = UDim2.fromOffset(180, 82), Size = UDim2.fromOffset(676, 480), BackgroundTransparency = 1 })
 local sideScale = make("UIScale", side, {})
 local card = frame(side, UDim2.fromOffset(4, 4), UDim2.fromOffset(256, 204), Vector2.zero, PANEL, 20)
 local cardStroke = outline(card, SOFT, 4)
@@ -185,13 +205,21 @@ outline(dock, INK, 4)
 local function chip(x: number, w: number): Frame
 	return frame(dock, UDim2.fromOffset(x, 8), UDim2.fromOffset(w, 44), Vector2.zero, INK, 15)
 end
-local sheetText = label(chip(8, 84), 0, 0, 84, 44, "", 17, WHITE, TITLE, Enum.TextXAlignment.Center)
-local inkText = label(chip(98, 84), 0, 0, 84, 44, "", 17, WHITE, TITLE, Enum.TextXAlignment.Center)
-local bagBack, bagFill = bar(dock, 188, 8, 256, 44, rgb(46, 132, 88))
+-- pastille : un mot, puis la valeur
+local function stat(x: number, w: number, icon: string, name: string, color: Color3): TextLabel
+	local c = chip(x, w)
+	local tile = frame(c, UDim2.fromOffset(5, 5), UDim2.fromOffset(34, 34), Vector2.zero, color, 11)
+	label(tile, 0, 0, 34, 34, icon, 19, WHITE, BODY, Enum.TextXAlignment.Center)
+	label(c, 46, 4, w - 48, 15, name, 11, MUTED, BODY)
+	return label(c, 46, 18, w - 48, 22, "", 18, WHITE, TITLE)
+end
+local sheetText = stat(8, 112, "📄", "FEUILLES", rgb(240, 196, 92))
+local inkText = stat(126, 112, "🎨", "ENCRE", rgb(226, 84, 122))
+local bagBack, bagFill = bar(dock, 244, 8, 256, 44, rgb(46, 132, 88))
 local bagText = label(bagBack, 14, 0, 228, 44, "", 18, WHITE, TITLE)
 local bagValue = label(bagBack, 14, 0, 228, 44, "", 15, GOLD, BODY, Enum.TextXAlignment.Right)
 bagText.ZIndex, bagValue.ZIndex = 5, 5
-local truckBox = chip(450, 102)
+local truckBox = chip(506, 102)
 local truckText = label(truckBox, 0, 2, 102, 22, "", 15, WHITE, TITLE, Enum.TextXAlignment.Center)
 local truckTime = label(truckBox, 0, 21, 102, 20, "", 13, GOLD, BODY, Enum.TextXAlignment.Center)
 
@@ -210,6 +238,11 @@ local function menuButton(column: number, row: number, icon: string, name: strin
 	outline(dot, INK, 3)
 	local count = label(dot, 0, 0, 32, 32, "", 18, WHITE, TITLE, Enum.TextXAlignment.Center)
 	dot.Visible = false
+	juicy(b)
+	if UserInputService.KeyboardEnabled then
+		local key = frame(b, UDim2.fromOffset(-4, 4), UDim2.fromOffset(24, 24), Vector2.zero, INK, 8)
+		label(key, 0, 0, 24, 24, ({ "T", "V", "M" })[row + 1], 14, WHITE, TITLE, Enum.TextXAlignment.Center)
+	end
 	return b, dot, count, caption, face
 end
 local phoneButton, phoneBadge, phoneBadgeText = menuButton(0, 0, "📱", "OFFRES", rgb(178, 150, 255))
@@ -243,7 +276,7 @@ local phoneClose = make("TextButton", screen, {
 	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 20, Font = TITLE, TextColor3 = WHITE,
 })
 corner(phoneClose, 12)
-local phoneEmpty = label(screen, 15, 260, 280, 60, "Pas de message.\nLes contrebandiers vont t'écrire.", 15, MUTED, BODY, Enum.TextXAlignment.Center)
+local phoneEmpty = label(screen, 15, 220, 280, 120, "💤\n\nPas de message.\nLes contrebandiers vont t'écrire.", 15, MUTED, BODY, Enum.TextXAlignment.Center)
 
 local function phoneAction(parent: Instance, x: number, w: number, str: string, color: Color3, action: () -> ()): TextButton
 	local b = make("TextButton", parent, {
@@ -251,6 +284,7 @@ local function phoneAction(parent: Instance, x: number, w: number, str: string, 
 		Text = str, TextSize = 16, Font = TITLE, TextColor3 = INK,
 	})
 	corner(b, 10)
+	juicy(b)
 	b.Activated:Connect(function()
 		play(click, 1)
 		action()
@@ -328,23 +362,36 @@ local function clockText(ends: number): string
 end
 
 -- Atelier (boutique) -------------------------------------------------------
-local shop = frame(root, UDim2.new(0.5, 0, 0, 70), UDim2.fromOffset(860, 570), Vector2.new(0.5, 0), PANEL, 22) -- sous l'argent, qui reste visible
+-- voile sombre derrière les grandes fenêtres
+local dim = make("Frame", root, { Name = "Voile", Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(4, 14, 16), BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 19 })
+local shop = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(860, 616), Vector2.new(0.5, 0.5), PANEL, 24)
+shop.Name = "Bureau"
 shop.Visible = false
 shop.Active = true
 shop.ZIndex = 20
-outline(shop, rgb(30, 32, 40), 12) -- le cadre de l'écran
+outline(shop, rgb(30, 32, 40), 10) -- le cadre de l'écran
+local header = frame(shop, UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 64), Vector2.zero, INK, 24)
+make("Frame", header, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = INK, BorderSizePixel = 0 }) -- bas droit
+make("Frame", header, { Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = GOLD, BorderSizePixel = 0 })
+local shopIcon = frame(header, UDim2.fromOffset(14, 10), UDim2.fromOffset(44, 44), Vector2.zero, GOLD, 14)
+local shopIconText = label(shopIcon, 0, 0, 44, 44, "", 26, INK, BODY, Enum.TextXAlignment.Center)
 side.Parent = shop
-local shopTitle = label(shop, 164, 10, 500, 44, "", 30, GOLD, TITLE)
-local closeButton = make("TextButton", shop, {
-	Position = UDim2.new(1, -14, 0, 12), Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0),
+local shopTitle = label(header, 72, 8, 420, 48, "", 27, WHITE, TITLE)
+local purse = frame(header, UDim2.new(1, -72, 0, 11), UDim2.fromOffset(190, 42), Vector2.new(1, 0), PANEL, 21)
+outline(purse, GOLD, 2)
+local purseText = label(purse, 8, 0, 174, 42, "0 $", 23, GOLD, TITLE, Enum.TextXAlignment.Center)
+local closeButton = make("TextButton", header, {
+	Position = UDim2.new(1, -14, 0, 10), Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0),
 	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 24, Font = TITLE, TextColor3 = WHITE,
 })
 corner(closeButton, 14)
+juicy(closeButton)
 local list = make("ScrollingFrame", shop, {
-	Position = UDim2.fromOffset(160, 62), Size = UDim2.new(1, -170, 1, -74), BackgroundTransparency = 1, BorderSizePixel = 0,
-	ScrollBarThickness = 8, ScrollBarImageColor3 = MUTED, CanvasSize = UDim2.new(),
+	Position = UDim2.fromOffset(180, 82), Size = UDim2.new(1, -188, 1, -94), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 8, ScrollBarImageColor3 = GOLD, CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 })
+make("UIPadding", list, { PaddingLeft = UDim.new(0, 3), PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 6) }) -- place des contours
 local grid = make("UIGridLayout", list, {
 	CellSize = UDim2.fromOffset(220, 168), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 })
@@ -353,13 +400,13 @@ local grid = make("UIGridLayout", list, {
 type Row = { tab: string, frame: Frame, update: (any) -> boolean }
 local rows: { Row } = {}
 local TABS = {
-	{ id = "accueil", name = "🏠 Accueil", title = "Bloxie OS" },
-	{ id = "materiel", name = "🔧 Matériel", title = "Commande ton matériel" },
-	{ id = "fournitures", name = "📦 Stock", title = "Commande tes fournitures" },
-	{ id = "equipe", name = "👷 Équipe", title = "Embauche ton équipe" },
-	{ id = "succes", name = "🏆 Succès", title = "Succès et codes promo" },
-	{ id = "talents", name = "🧬 Talents", title = "Talents permanents" },
-	{ id = "robux", name = "👑 Boutique", title = "Pass et packs d'argent" },
+	{ id = "accueil", icon = "🏠", name = "Accueil", title = "Bloxie OS" },
+	{ id = "materiel", icon = "🔧", name = "Matériel", title = "Commande ton matériel" },
+	{ id = "fournitures", icon = "📦", name = "Stock", title = "Commande tes fournitures" },
+	{ id = "equipe", icon = "👷", name = "Équipe", title = "Embauche ton équipe" },
+	{ id = "succes", icon = "🏆", name = "Succès", title = "Succès et codes promo" },
+	{ id = "talents", icon = "🧬", name = "Talents", title = "Talents permanents" },
+	{ id = "robux", icon = "👑", name = "Boutique", title = "Pass et packs d'argent" },
 }
 local currentTab = "accueil"
 
@@ -375,15 +422,18 @@ end
 local function addRow(tab: string, id: string, icon: string, color: Color3, steps: number, onClick: () -> ())
 	local row = make("Frame", list, { Name = id, LayoutOrder = #rows + 1, BackgroundColor3 = INK, BorderSizePixel = 0, Visible = tab == currentTab })
 	corner(row, 18)
-	local badgeBox = frame(row, UDim2.fromOffset(9, 9), UDim2.fromOffset(48, 48), Vector2.zero, color, 15)
-	label(badgeBox, 0, 0, 48, 48, icon, 28, WHITE, BODY, Enum.TextXAlignment.Center)
+	local edge = outline(row, SOFT, 2)
+	local band = frame(row, UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 57), Vector2.zero, color, 18) -- bandeau de la couleur de l'objet
+	band.BackgroundTransparency = 0.78
+	local badgeBox = frame(row, UDim2.fromOffset(8, 7), UDim2.fromOffset(44, 44), Vector2.zero, color, 14)
+	label(badgeBox, 0, 0, 44, 44, icon, 26, WHITE, BODY, Enum.TextXAlignment.Center)
 	local parts = {
-		name = label(row, 66, 9, 0, 48, "", 17, WHITE, TITLE),
+		name = label(row, 62, 5, 0, 48, "", 17, WHITE, TITLE),
 		now = label(row, 12, 61, 0, 18, "", 13, MUTED, BODY),
 		nextUp = label(row, 12, 79, 0, 18, "", 13, GREEN, BODY),
 		pips = {},
 	}
-	parts.name.Size = UDim2.new(1, -74, 0, 48)
+	parts.name.Size = UDim2.new(1, -70, 0, 48)
 	parts.name.TextWrapped = true
 	parts.now.Size = UDim2.new(1, -20, 0, 18)
 	parts.nextUp.Size = UDim2.new(1, -20, 0, 18)
@@ -395,6 +445,8 @@ local function addRow(tab: string, id: string, icon: string, color: Color3, step
 		BackgroundColor3 = GREEN, BorderSizePixel = 0, Text = "", TextSize = 16, Font = TITLE, TextColor3 = INK,
 	})
 	corner(button, 13)
+	chunky(button)
+	juicy(button)
 	button.Activated:Connect(function()
 		play(click, 1)
 		onClick()
@@ -404,6 +456,7 @@ local function addRow(tab: string, id: string, icon: string, color: Color3, step
 		button.Text = flat
 		button.BackgroundColor3 = back
 		button.TextColor3 = front
+		edge.Color = if back == GREEN then GREEN elseif back == GOLD then GOLD else SOFT -- vert : achetable
 	end
 	local function setPips(level: number)
 		for i, pip in ipairs(parts.pips) do
@@ -625,18 +678,19 @@ for _, product in ipairs(Config.Products) do
 	end)
 end
 
-local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 470), BackgroundTransparency = 1 })
+local tabBar = frame(shop, UDim2.fromOffset(12, 82), UDim2.new(0, 156, 1, -94), Vector2.zero, INK, 20)
 local tabButtons = {}
 local function showTab(id: string)
 	currentTab = id
 	for _, tab in ipairs(TABS) do
 		if tab.id == id then
 			shopTitle.Text = if id == "talents" and state then `Rang : {Config.rank((state :: any).rebirths)}` else tab.title
+			shopIconText.Text = tab.icon
 		end
 	end
 	for key, b in pairs(tabButtons) do
-		b.BackgroundColor3 = if key == id then GOLD else SOFT
-		b.TextColor3 = if key == id then INK else WHITE
+		b.button.BackgroundColor3 = if key == id then GOLD else PANEL
+		b.name.TextColor3 = if key == id then INK else WHITE
 	end
 	for _, row in ipairs(rows) do
 		row.frame.Visible = row.tab == id
@@ -647,15 +701,26 @@ local function showTab(id: string)
 end
 for i, tab in ipairs(TABS) do
 	local b = make("TextButton", tabBar, {
-		Position = UDim2.fromOffset(0, (i - 1) * 66), Size = UDim2.fromOffset(136, 58), BackgroundColor3 = SOFT, BorderSizePixel = 0,
-		Text = tab.name, TextSize = 16, Font = TITLE, TextColor3 = WHITE,
+		Name = "Onglet_" .. tab.id, Position = UDim2.fromOffset(8, 8 + (i - 1) * 72), Size = UDim2.fromOffset(140, 64),
+		BackgroundColor3 = PANEL, BorderSizePixel = 0, Text = "",
 	})
-	corner(b, 12)
+	corner(b, 15)
+	juicy(b)
+	label(b, 6, 0, 40, 64, tab.icon, 26, WHITE, BODY, Enum.TextXAlignment.Center)
+	local name = label(b, 48, 0, 90, 64, tab.name, 17, WHITE, TITLE)
+	local dot = frame(b, UDim2.new(1, -8, 0, 8), UDim2.fromOffset(28, 24), Vector2.new(0.5, 0.5), RED, 12)
+	dot.Visible = false
+	outline(dot, INK, 2)
+	local count = label(dot, 0, 0, 28, 24, "", 14, WHITE, TITLE, Enum.TextXAlignment.Center)
 	b.Activated:Connect(function()
 		play(click, 1.1)
 		showTab(tab.id)
 	end)
-	tabButtons[tab.id] = b
+	tabButtons[tab.id] = { button = b, name = name, dot = dot, count = count }
+end
+local function tabCount(id: string, n: number)
+	tabButtons[id].dot.Visible = n > 0
+	tabButtons[id].count.Text = if n > 9 then "9+" else tostring(n)
 end
 showTab("accueil")
 
@@ -666,7 +731,12 @@ local function togglePhone(open: boolean?)
 	end
 	phone.Visible = show
 	if show then
-		shop.Visible = false
+		pop(phone)
+		shop.Visible, dim.Visible = false, false
+		local open = root:FindFirstChild("Carte")
+		if open then
+			open.Visible = false
+		end
 	end
 	play(click, if show then 1.3 else 0.9)
 end
@@ -698,8 +768,9 @@ local function toggleShop(open: boolean?)
 	if show and not atComputer() then
 		return
 	end
-	shop.Visible = show
+	shop.Visible, dim.Visible = show, show
 	if show then
+		pop(shop)
 		phone.Visible = false
 	end
 	play(click, if show then 1.2 else 0.9)
@@ -718,150 +789,153 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 -- Carte de la vallée. Dessinée à la première ouverture ; toucher la carte pose un repère.
-local MAP_W, MAP_H = 1400, 1320 -- studs visibles
-local MAP = UDim2.fromOffset(594, 560)
-local mapPanel = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(618, 626), Vector2.new(0.5, 0.5), PANEL, 26)
-mapPanel.Name = "Carte"
-mapPanel.Visible = false
-mapPanel.Active = true
-mapPanel.ZIndex = 30
-outline(mapPanel, INK, 5)
-label(mapPanel, 20, 10, 200, 36, "Carte", 26, GOLD, TITLE)
-local ingotText = label(mapPanel, 130, 10, 420, 36, "", 16, WHITE, BODY)
-local mapClose = make("TextButton", mapPanel, {
-	Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(40, 38), AnchorPoint = Vector2.new(1, 0),
-	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 20, Font = TITLE, TextColor3 = WHITE,
-})
-corner(mapClose, 12)
-local mapArea = make("TextButton", mapPanel, {
-	Position = UDim2.fromOffset(12, 54), Size = MAP, BackgroundColor3 = rgb(226, 234, 244), BorderSizePixel = 0, Text = "", AutoButtonColor = false, ClipsDescendants = true,
-})
-corner(mapArea, 18)
-local function onMap(x: number, z: number): UDim2
-	return UDim2.fromScale(0.5 + x / MAP_W, 0.5 + z / MAP_H)
-end
-local function mapBox(x: number, z: number, w: number, d: number, color: Color3, radius: number, turn: number?): Frame
-	local f = frame(mapArea, onMap(x, z), UDim2.fromScale(w / MAP_W, d / MAP_H), Vector2.new(0.5, 0.5), color, radius)
-	f.Rotation = turn or 0
-	return f
-end
-local function mapLine(a: Vector3, b: Vector3, width: number, color: Color3)
-	local d = b - a
-	mapBox((a.X + b.X) / 2, (a.Z + b.Z) / 2, d.Magnitude + width * 0.8, width, color, 3, math.deg(math.atan2(d.Z, d.X)))
-end
-local function mapIcon(icon: string, size: number): TextLabel
-	return make("TextLabel", mapArea, {
-		Size = UDim2.fromOffset(size + 8, size + 8), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = icon, TextSize = size, Font = BODY, TextColor3 = WHITE, ZIndex = 6,
+local worldMap = { marker = nil :: Vector3?, update = nil :: any }
+do
+	local MAP_W, MAP_H = 1400, 1320 -- studs visibles
+	local MAP = UDim2.fromOffset(594, 560)
+	local mapPanel = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(618, 626), Vector2.new(0.5, 0.5), PANEL, 26)
+	mapPanel.Name = "Carte"
+	mapPanel.Visible = false
+	mapPanel.Active = true
+	mapPanel.ZIndex = 30
+	outline(mapPanel, INK, 5)
+	label(mapPanel, 20, 10, 200, 36, "Carte", 26, GOLD, TITLE)
+	local ingotText = label(mapPanel, 130, 10, 420, 36, "", 16, WHITE, BODY)
+	local mapClose = make("TextButton", mapPanel, {
+		Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(40, 38), AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 20, Font = TITLE, TextColor3 = WHITE,
 	})
-end
-local function mapName(x: number, z: number, str: string)
-	make("TextLabel", mapArea, {
-		Position = onMap(x, z), Size = UDim2.fromOffset(130, 18), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = str, TextSize = 13, Font = TITLE,
-		TextColor3 = WHITE, TextStrokeTransparency = 0.2, TextStrokeColor3 = INK, ZIndex = 5,
+	corner(mapClose, 12)
+	local mapArea = make("TextButton", mapPanel, {
+		Position = UDim2.fromOffset(12, 54), Size = MAP, BackgroundColor3 = rgb(226, 234, 244), BorderSizePixel = 0, Text = "", AutoButtonColor = false, ClipsDescendants = true,
 	})
-end
-local mapPins: { [string]: TextLabel } = {}
-local marker: Vector3? = nil
-local function drawMap()
-	mapBox(0, 0, 1330, 1250, rgb(132, 138, 148), 120)
-	mapBox(0, 0, 1240, 1160, rgb(112, 166, 88), 110)
-	mapBox(192, -395, 130, 112, rgb(196, 168, 104), 6)
-	for i = 1, #Config.Water do
-		local a, b = Config.Water[i], Config.Water[i + 1]
-		mapBox(a[1], a[2], a[3] * 2, a[3] * 2, rgb(74, 150, 214), 60)
-		if b then
-			mapLine(Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2]), math.min(a[3], b[3]) * 2, rgb(74, 150, 214))
+	corner(mapArea, 18)
+	local function onMap(x: number, z: number): UDim2
+		return UDim2.fromScale(0.5 + x / MAP_W, 0.5 + z / MAP_H)
+	end
+	local function mapBox(x: number, z: number, w: number, d: number, color: Color3, radius: number, turn: number?): Frame
+		local f = frame(mapArea, onMap(x, z), UDim2.fromScale(w / MAP_W, d / MAP_H), Vector2.new(0.5, 0.5), color, radius)
+		f.Rotation = turn or 0
+		return f
+	end
+	local function mapLine(a: Vector3, b: Vector3, width: number, color: Color3)
+		local d = b - a
+		mapBox((a.X + b.X) / 2, (a.Z + b.Z) / 2, d.Magnitude + width * 0.8, width, color, 3, math.deg(math.atan2(d.Z, d.X)))
+	end
+	local function mapIcon(icon: string, size: number): TextLabel
+		return make("TextLabel", mapArea, {
+			Size = UDim2.fromOffset(size + 8, size + 8), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = icon, TextSize = size, Font = BODY, TextColor3 = WHITE, ZIndex = 6,
+		})
+	end
+	local function mapName(x: number, z: number, str: string)
+		make("TextLabel", mapArea, {
+			Position = onMap(x, z), Size = UDim2.fromOffset(130, 18), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = str, TextSize = 13, Font = TITLE,
+			TextColor3 = WHITE, TextStrokeTransparency = 0.2, TextStrokeColor3 = INK, ZIndex = 5,
+		})
+	end
+	local mapPins: { [string]: TextLabel } = {}
+	local function drawMap()
+		mapBox(0, 0, 1330, 1250, rgb(132, 138, 148), 120)
+		mapBox(0, 0, 1240, 1160, rgb(112, 166, 88), 110)
+		mapBox(192, -395, 130, 112, rgb(196, 168, 104), 6)
+		for i = 1, #Config.Water do
+			local a, b = Config.Water[i], Config.Water[i + 1]
+			mapBox(a[1], a[2], a[3] * 2, a[3] * 2, rgb(74, 150, 214), 60)
+			if b then
+				mapLine(Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2]), math.min(a[3], b[3]) * 2, rgb(74, 150, 214))
+			end
+		end
+		mapBox(0, 0, 560, 206, rgb(188, 188, 196), 6)
+		local road = rgb(70, 74, 88)
+		for r in ipairs(Config.Roads) do
+			local path = Config.roadPath(r, 34)
+			for i = 1, #path - 1 do
+				mapLine(path[i], path[i + 1], 15, road)
+			end
+		end
+		for _, z in ipairs({ -90, 0, 90 }) do
+			mapBox(0, z, 540, 18, road, 2)
+		end
+		for _, x in ipairs(Config.CrossStreets) do
+			mapBox(x, 0, 14, 180, road, 2)
+		end
+		for _, spot in ipairs(Config.PlotSpots) do
+			mapBox(spot.X, spot.Z + math.sign(spot.Z) * 14, 50, 50, rgb(150, 104, 84), 5)
+		end
+		mapName(0, -215, "CENTRE-VILLE")
+		mapName(-430, -330, "LAC")
+		mapName(-500, -118, "VIEUX VILLAGE")
+		mapName(60, 420, "LOTISSEMENT")
+		mapName(210, -395, "FERME")
+		for i, spot in ipairs(Config.BuyerSpots) do
+			mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
+		end
+		mapIcon("✈️", 17).Position = onMap(Config.AirportSpot.X, Config.AirportSpot.Z)
+		for _, pin in ipairs({ { "base", "🏠", 26 }, { "rdv", "📱", 26 }, { "mallette", "💼", 26 }, { "police", "🚓", 24 }, { "repere", "🚩", 26 }, { "moi", "🔵", 20 } }) do
+			mapPins[pin[1] :: string] = mapIcon(pin[2] :: string, pin[3] :: number)
 		end
 	end
-	mapBox(0, 0, 560, 206, rgb(188, 188, 196), 6)
-	local road = rgb(70, 74, 88)
-	for r in ipairs(Config.Roads) do
-		local path = Config.roadPath(r, 34)
-		for i = 1, #path - 1 do
-			mapLine(path[i], path[i + 1], 15, road)
+	function worldMap.update()
+		local s = state :: any
+		if not mapPanel.Visible or not s then
+			return
 		end
-	end
-	for _, z in ipairs({ -90, 0, 90 }) do
-		mapBox(0, z, 540, 18, road, 2)
-	end
-	for _, x in ipairs(Config.CrossStreets) do
-		mapBox(x, 0, 14, 180, road, 2)
-	end
-	for _, spot in ipairs(Config.PlotSpots) do
-		mapBox(spot.X, spot.Z + math.sign(spot.Z) * 14, 50, 50, rgb(150, 104, 84), 5)
-	end
-	mapName(0, -215, "CENTRE-VILLE")
-	mapName(-430, -330, "LAC")
-	mapName(-500, -118, "VIEUX VILLAGE")
-	mapName(60, 420, "LOTISSEMENT")
-	mapName(210, -395, "FERME")
-	for i, spot in ipairs(Config.BuyerSpots) do
-		mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
-	end
-	mapIcon("✈️", 17).Position = onMap(Config.AirportSpot.X, Config.AirportSpot.Z)
-	for _, pin in ipairs({ { "base", "🏠", 26 }, { "rdv", "📱", 26 }, { "mallette", "💼", 26 }, { "police", "🚓", 24 }, { "repere", "🚩", 26 }, { "moi", "🔵", 20 } }) do
-		mapPins[pin[1] :: string] = mapIcon(pin[2] :: string, pin[3] :: number)
-	end
-end
-local function updateMap()
-	local s = state :: any
-	if not mapPanel.Visible or not s then
-		return
-	end
-	local function pin(id: string, at: Vector3?)
-		mapPins[id].Visible = at ~= nil
-		if at then
-			mapPins[id].Position = onMap(math.clamp(at.X, -690, 690), math.clamp(at.Z, -650, 650))
+		local function pin(id: string, at: Vector3?)
+			mapPins[id].Visible = at ~= nil
+			if at then
+				mapPins[id].Position = onMap(math.clamp(at.X, -690, 690), math.clamp(at.Z, -650, 650))
+			end
 		end
+		local function place(name: string): Vector3?
+			local m = workspace:FindFirstChild(name)
+			local p = m and m:FindFirstChildWhichIsA("BasePart")
+			return if p then p.CFrame.Position else nil
+		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		pin("moi", if hrp then hrp.CFrame.Position else nil)
+		pin("base", Config.PlotSpots[s.plot])
+		pin("rdv", if s.deal then Config.dealFrame(s.deal.spot).Position else nil)
+		pin("mallette", place("Mallette"))
+		pin("police", if s.raid then place("Police") else nil)
+		pin("repere", worldMap.marker)
+		ingotText.Text = `🪙 Lingots cachés : {#s.found}/{#Config.Ingots}  (+{#s.found * 2} % de valeur)`
 	end
-	local function place(name: string): Vector3?
-		local m = workspace:FindFirstChild(name)
-		local p = m and m:FindFirstChildWhichIsA("BasePart")
-		return if p then p.CFrame.Position else nil
+	local function toggleMap(open: boolean?)
+		local show = if open == nil then not mapPanel.Visible else open
+		if show and not mapPins.moi then
+			drawMap()
+		end
+		mapPanel.Visible, dim.Visible = show, show
+		if show then
+			pop(mapPanel)
+			shop.Visible, phone.Visible = false, false
+			worldMap.update()
+		end
+		play(click, if show then 1.2 else 0.9)
 	end
-	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	pin("moi", if hrp then hrp.CFrame.Position else nil)
-	pin("base", Config.PlotSpots[s.plot])
-	pin("rdv", if s.deal then Config.dealFrame(s.deal.spot).Position else nil)
-	pin("mallette", place("Mallette"))
-	pin("police", if s.raid then place("Police") else nil)
-	pin("repere", marker)
-	ingotText.Text = `🪙 Lingots cachés : {#s.found}/{#Config.Ingots}  (+{#s.found * 2} % de valeur)`
-end
-local function toggleMap(open: boolean?)
-	local show = if open == nil then not mapPanel.Visible else open
-	if show and not mapPins.moi then
-		drawMap()
-	end
-	mapPanel.Visible = show
-	if show then
-		shop.Visible, phone.Visible = false, false
-		updateMap()
-	end
-	play(click, if show then 1.2 else 0.9)
-end
-mapButton.Activated:Connect(function()
-	toggleMap()
-end)
-mapClose.Activated:Connect(function()
-	toggleMap(false)
-end)
-mapArea.Activated:Connect(function(input)
-	if not input then
-		return
-	end
-	local at = (Vector2.new(input.Position.X, input.Position.Y) - mapArea.AbsolutePosition) / mapArea.AbsoluteSize
-	local spot = Vector3.new((at.X - 0.5) * MAP_W, 0, (at.Y - 0.5) * MAP_H)
-	-- toucher le repère l'enlève
-	marker = if marker and (marker - spot).Magnitude < 40 then nil else spot
-	play(click, 1.4)
-	updateMap()
-end)
-UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.M then
+	mapButton.Activated:Connect(function()
 		toggleMap()
-	end
-end)
+	end)
+	mapClose.Activated:Connect(function()
+		toggleMap(false)
+	end)
+	mapArea.Activated:Connect(function(input)
+		if not input then
+			return
+		end
+		local at = (Vector2.new(input.Position.X, input.Position.Y) - mapArea.AbsolutePosition) / mapArea.AbsoluteSize
+		local spot = Vector3.new((at.X - 0.5) * MAP_W, 0, (at.Y - 0.5) * MAP_H)
+		-- toucher le repère l'enlève
+		worldMap.marker = if worldMap.marker and (worldMap.marker - spot).Magnitude < 40 then nil else spot
+		play(click, 1.4)
+		worldMap.update()
+	end)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.M then
+			toggleMap()
+		end
+	end)
+end
 
 -- Panne : appeler le réparateur, de n'importe où en ville
 local fixerButton = make("TextButton", root, {
@@ -915,14 +989,17 @@ local function toast(message: string, color: Color3)
 		BorderSizePixel = 0, LayoutOrder = toastOrder,
 	})
 	corner(t, 14)
-	outline(t, color, 2)
+	outline(t, color, 3)
+	pop(t)
+	-- une fenêtre ouverte : un seul message, sur son bandeau
+	toastList.Position = UDim2.new(0.5, 0, 0, if dim.Visible then 22 else 220)
 	make("UIPadding", t, { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18) })
 	make("TextLabel", t, {
 		Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
 		Text = message, TextSize = 17, Font = BODY, TextColor3 = WHITE,
 	})
 	table.insert(toasts, t)
-	if #toasts > 3 then
+	while #toasts > (if dim.Visible then 1 else 3) do
 		(table.remove(toasts, 1) :: Frame):Destroy()
 	end
 	task.delay(3, function()
@@ -1100,12 +1177,12 @@ local function updateArrow()
 		attachment = hrp:FindFirstChild("Fleche") or make("Attachment", hrp, { Name = "Fleche" })
 	end
 	-- un repère posé sur la carte passe avant l'objectif, sauf pendant une descente
-	if marker and hrp and not (state and (state :: any).raid) then
-		if ((hrp.CFrame.Position - marker) * Vector3.new(1, 0, 1)).Magnitude < 14 then
-			marker = nil
+	if worldMap.marker and hrp and not (state and (state :: any).raid) then
+		if ((hrp.CFrame.Position - worldMap.marker) * Vector3.new(1, 0, 1)).Magnitude < 14 then
+			worldMap.marker = nil
 			play(ping, 1.6)
 		else
-			position, color = marker + Vector3.new(0, 2, 0), WHITE
+			position, color = worldMap.marker + Vector3.new(0, 2, 0), WHITE
 		end
 	end
 	if position and attachment then
@@ -1314,18 +1391,18 @@ local function render(s: State)
 			affordable += 1
 		end
 	end
-	tabButtons.succes.Text = if trophyReady > 0 then `🏆 Succès ({trophyReady})` else "🏆 Succès"
+	tabCount("succes", trophyReady)
 	local points = Config.talentPoints(s.levels, s.rebirths)
-	tabButtons.talents.Text = if points > 0 then `🧬 Talents ({points})` else "🧬 Talents"
+	tabCount("talents", points)
 	rideOwned = s.levels.trottinette > 0
 	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0, s.rebirths))
 	rideIcon.Text = Config.Rides[math.max(1, s.levels.trottinette)].icon
 	rideCaption.TextSize = if s.riding then 12 else 15
-	tabButtons.materiel.Text = if affordable > 0 then `🔧 Matériel ({affordable})` else "🔧 Matériel"
+	tabCount("materiel", affordable)
 
 	renderPhone(s.offers, s.deal)
-	sheetText.Text = `📄 {Config.format(s.sheets)}`
-	inkText.Text = `🎨 {Config.format(s.ink)}`
+	sheetText.Text = Config.format(s.sheets)
+	inkText.Text = Config.format(s.ink)
 	local low = capacity / 2
 	sheetText.TextColor3 = if s.sheets < low then RED else WHITE
 	inkText.TextColor3 = if s.ink < low then RED else WHITE
@@ -1339,7 +1416,7 @@ local function render(s: State)
 	end
 	truckText.Text = `🚚 {#s.orders} colis`
 	truckBox.Visible = #s.orders > 0
-	dock.Size = UDim2.fromOffset(if #s.orders > 0 then 560 else 452, 60)
+	dock.Size = UDim2.fromOffset(if #s.orders > 0 then 616 else 508, 60)
 	local strike = s.levels.greve > 0
 	for i, info2 in ipairs({
 		{ "🎖️ Rang", Config.rank(s.rebirths) },
@@ -1530,9 +1607,9 @@ local function fit()
 	local w, h = view.X / scale, view.Y / scale
 	phone.Position = if w > 700 then UDim2.new(1, -14, 0.5, 0) else UDim2.new(0.5, 165, 0.5, 0)
 	local width = math.min(860, w - 24)
-	shop.Size = UDim2.fromOffset(width, math.min(566, h - 80))
+	shop.Size = UDim2.fromOffset(width, math.min(616, h - 24))
 	-- autant de cartes par ligne que la place le permet
-	local inner = width - 180
+	local inner = width - 200
 	local columns = math.max(1, inner // 212)
 	grid.CellSize = UDim2.fromOffset(inner // columns - 8, 168)
 	sideScale.Scale = math.min(1, inner / 676)
@@ -1891,7 +1968,13 @@ player.CharacterAdded:Connect(function()
 end)
 
 local function updateTexts()
-	updateMap()
+	worldMap.update()
+	-- le téléphone prend la droite de l'écran : le reste se décale
+	local shift = if phone.Visible and phone.Position.X.Scale == 1 then -150 else 0
+	if dock.Position.X.Offset ~= shift then
+		dock.Position = UDim2.new(0.5, shift, 1, -12)
+		goalBox.Position = UDim2.new(0.5, shift, 0, 102)
+	end
 	for _, belt in ipairs(belts) do
 		updateRoof(belt)
 	end
@@ -1942,6 +2025,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if gap ~= 0 then
 			shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
 			cashText.Text = Config.money(shownCash + 0.5)
+			purseText.Text = cashText.Text
 		end
 		if s.raid then
 			local blue = math.floor(clock * 4) % 2 == 0
