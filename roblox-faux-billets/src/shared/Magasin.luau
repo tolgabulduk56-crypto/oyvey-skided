@@ -122,7 +122,7 @@ function Magasin.new(ui: any)
 	ui.juicy(distract)
 	local current: any = nil
 	local function press()
-		if current and not current.pressed then
+		if current and not current.pressed and workspace:GetServerTimeNow() - current.at < Config.CHECK_TIME then
 			local at = Config.cursorAt(workspace:GetServerTimeNow() - current.at)
 			local good = math.abs(at - current.zone) <= current.width / 2
 			current.pressed, current.stop = true, at
@@ -284,6 +284,7 @@ function Magasin.new(ui: any)
 		if not s then
 			return
 		end
+		crowdBox.Position = UDim2.new(0.5, 0, 0, if s.broken then 200 else 144) -- sous le bouton du réparateur
 		crowdBox.Visible = s.crowd > 0 and not s.raid
 		crowdText.Text = if s.crowd > 60 then `👥 {s.crowd} % · PARS, la police arrive !` else `👥 Attroupement {s.crowd} % · ne traîne pas`
 		crowdFill.Size = UDim2.fromScale(math.clamp(s.crowd / 100, 0, 1), 1)

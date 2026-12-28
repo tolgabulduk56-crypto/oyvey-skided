@@ -561,7 +561,7 @@ end
 -- Magasins de l'avenue : on y paie avec ses faux billets, si le vendeur ne remarque rien
 Config.Shops = {
 	{ name = "Supérette", clerk = "Momo", icon = "🛒", pos = Vector3.new(166, 0, 20), color = Color3.fromRGB(70, 170, 110), checks = { 1, 1, 2 }, items = {
-		{ id = "sandwich", icon = "🥪", name = "Sandwich", text = "Tu cours 30 % plus vite pendant 3 minutes", share = 0.15, time = 180 },
+		{ id = "sandwich", icon = "🥪", name = "Sandwich", text = "Tu cours 15 % plus vite pendant 3 minutes", share = 0.15, time = 180 },
 		{ id = "cafe", icon = "☕", name = "Café", text = "Tes machines vont 25 % plus vite pendant 3 minutes", share = 0.2, time = 180 },
 		{ id = "donut", icon = "🍩", name = "Donuts", text = "La suspicion redescend 3 fois plus vite pendant 3 minutes", share = 0.15, time = 180 },
 	} },
@@ -571,7 +571,7 @@ Config.Shops = {
 		{ id = "chapeau", icon = "🎩", name = "Haut-de-forme", text = "À toi pour toujours. Porté : 5 % de suspicion en moins", share = 1, wear = true },
 	} },
 	{ name = "Électro-Choc", clerk = "Victor", icon = "📻", pos = Vector3.new(166, 0, -20), color = Color3.fromRGB(80, 120, 220), checks = { 2, 3, 4 }, items = {
-		{ id = "radio", icon = "📻", name = "Radio police", text = "La police roule 20 % moins vite pendant 5 minutes", share = 0.3, time = 300 },
+		{ id = "radio", icon = "📻", name = "Radio police", text = "La police roule 10 % moins vite pendant 5 minutes", share = 0.3, time = 300 },
 		{ id = "gadget", icon = "🐦", name = "Pigeon mécanique", text = "Zone verte 2 fois plus large aux contrôles pendant 5 minutes", share = 0.3, time = 300 },
 		{ id = "fusees", icon = "🎆", name = "Feu d'artifice", text = "Un beau spectacle : +15 % de popularité", share = 0.4 },
 	} },
@@ -588,6 +588,7 @@ Config.CHECK_TIME = 4 -- durée du contrôle
 Config.CAUGHT_HEAT = 40
 Config.SHOP_BAN = 60 -- secondes sans pouvoir revenir après s'être fait prendre
 Config.SHOP_RANGE = 18
+Config.SNACK_SPEED = 1.15
 Config.WEAR_HEAT = 0.05
 function Config.checkOf(shop: number, now: number): number
 	local list = Config.Shops[shop].checks

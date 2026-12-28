@@ -541,7 +541,7 @@ local function buffed(s: Session, id: string): boolean
 	return (s.buffs[id] or 0) > workspace:GetServerTimeNow()
 end
 local function walkSpeed(s: Session): number
-	return Config.WALK_SPEED * (if buffed(s, "sandwich") then 1.3 else 1)
+	return Config.WALK_SPEED * (if buffed(s, "sandwich") then Config.SNACK_SPEED else 1)
 end
 
 local function setRiding(s: Session, on: boolean)
@@ -839,7 +839,7 @@ local function stepRaid(s: Session, dt: number)
 	if #trail == 0 or (target - trail[#trail]).Magnitude > 4 then
 		table.insert(trail, target)
 	end
-	local budget = Config.POLICE_SPEED * dt * (if buffed(s, "radio") then 0.8 else 1)
+	local budget = math.max(walkSpeed(s) + 1, Config.POLICE_SPEED * (if buffed(s, "radio") then 0.9 else 1)) * dt -- toujours plus vite qu'un piéton
 	local heading: Vector3? = nil
 	while budget > 0 and #trail > 0 do
 		local gap = trail[1] - raid.position
@@ -1298,6 +1298,10 @@ local function shopBuy(s: Session, id: string)
 	local now = workspace:GetServerTimeNow()
 	local shop = Config.Shops[index]
 	if s.clothes[id] then
+		if os.clock() < s.throwAt then
+			return
+		end
+		s.throwAt = os.clock() + 0.4
 		s.clothes[id] = if s.clothes[id] == 2 then 1 else 2
 		s.dirty = true
 		dress(s)
@@ -1348,7 +1352,8 @@ local function stepShops(s: Session)
 		end
 	end
 	s.levels.cafe = if s.buffs.cafe then 1 else 0
-	if not check or now - check.at < Config.CHECK_TIME then
+	-- sans réponse, on laisse au message du joueur le temps d'arriver
+	if not check or now - check.at < Config.CHECK_TIME + (if check.luck then 0 else 0.8) then
 		return
 	end
 	s.check = nil
