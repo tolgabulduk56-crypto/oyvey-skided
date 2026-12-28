@@ -134,6 +134,7 @@ Config.Counters = {
 	imprimantes = { title = "Imprimante en plus", icon = "🖨️", limits = { 1, 2, 4, 6 }, base = 150, growth = 6 },
 	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 4, 8 }, base = 120000, growth = 1.6 },
 	magasinier = { title = "Magasinier", icon = "📋", limits = { 0, 0, 1, 1 }, base = 150000, growth = 1 },
+	trottinette = { title = "Trottinette", icon = "🛴", limits = { 1, 1, 1, 1 }, base = 400, growth = 1 },
 	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
 }
 Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
@@ -141,6 +142,29 @@ Config.WORKER_BONUS = 0.1 -- vitesse en plus par imprimeur
 Config.LOOKOUT = 0.15 -- suspicion en moins par guetteur
 Config.WAGE = 0.012 -- salaire par employé et par minute, en part d'un sac plein
 Config.WAGE_EVERY = 60
+Config.RIDE_SPEED = 34 -- vitesse en trottinette (interdite pendant une descente de police)
+
+-- Jour et nuit : la nuit, la police est moins attentive
+Config.DAY_TIME = 420 -- durée du jour en secondes
+Config.NIGHT_TIME = 240
+Config.NIGHT_HEAT = 0.7 -- suspicion multipliée par 0,7 la nuit
+
+-- Cadeaux de présence : minutes de jeu dans la journée, et récompense en sacs pleins
+Config.Gifts = {
+	{ at = 3, cargos = 1 }, { at = 8, cargos = 2 }, { at = 15, cargos = 3 }, { at = 25, cargos = 4 }, { at = 40, cargos = 6 },
+}
+
+-- Succès : trois paliers chacun, récompense en sacs pleins
+Config.TrophyRewards = { 2, 4, 8 }
+Config.Trophies = {
+	{ kind = "vendre", icon = "💵", name = "Grossiste", text = "billets vendus", goals = { 200, 2000, 15000 } },
+	{ kind = "dessiner", icon = "✏️", name = "Artiste", text = "billets dessinés", goals = { 30, 150, 600 } },
+	{ kind = "ameliorer", icon = "🔧", name = "Bricoleur", text = "achats", goals = { 5, 20, 50 } },
+	{ kind = "contrat", icon = "📱", name = "Négociateur", text = "contrats honorés", goals = { 3, 12, 40 } },
+	{ kind = "semer", icon = "🚓", name = "Insaisissable", text = "descentes semées", goals = { 1, 5, 20 } },
+	{ kind = "or", icon = "⭐", name = "Chercheur d'or", text = "billets en or", goals = { 5, 50, 300 } },
+	{ kind = "pointe", icon = "🔥", name = "Opportuniste", text = "ventes à l'heure de pointe", goals = { 2, 10, 40 } },
+}
 
 -- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre
 Config.Supplies = {
@@ -487,6 +511,8 @@ function Config.effect(id: string, level: number): string
 		return `+{math.round(level * Config.PRINTER_BONUS * 100)} % de vitesse`
 	elseif id == "imprimeurs" then
 		return `+{math.round(level * Config.WORKER_BONUS * 100)} % de vitesse`
+	elseif id == "trottinette" then
+		return if level > 0 then "Touche V pour rouler" else "Traverse la ville très vite"
 	elseif id == "magasinier" then
 		return if level > 0 then "Commande et range tout seul" else "Gère feuilles et encre"
 	elseif id == "guetteurs" then

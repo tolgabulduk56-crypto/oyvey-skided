@@ -28,6 +28,7 @@ script("ModuleScript", "BillArt", "src/shared/BillArt.luau", shared)
 
 local server = game:GetService("ServerScriptService")
 script("ModuleScript", "World", "src/server/World.luau", server)
+script("ModuleScript", "Codes", "src/server/Codes.luau", server)
 script("ModuleScript", "Data", "src/server/Data.luau", server)
 script("Script", "Main", "src/server/Main.server.luau", server)
 

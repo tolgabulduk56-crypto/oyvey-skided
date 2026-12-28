@@ -23,6 +23,9 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Tout est livré devant ta base : récupère le colis, puis installe la machine.
 - Les imprimantes en plus se posent où tu veux ; touche R près d'une machine pour la déplacer.
 - Dès l'entrepôt : imprimeurs, magasinier et guetteurs, payés chaque minute (sinon grève).
+- Trottinette (400 $) : touche V ou bouton pour rouler, sauf pendant une descente.
+- La nuit, les ventes attirent 30 % de suspicion en moins.
+- Cinq cadeaux par jour selon ton temps de jeu, et des succès à réclamer dans l'atelier.
 - Téléphone (bouton OFFRES ou touche T) : des contrebandiers proposent des contrats. Accepte,
   négocie une fois ou refuse, puis livre au point de rendez-vous. Attention aux contacts louches.
 - Lumière bleue (bouton 🔦 ou touche G) : montre les marques cachées du billet.
@@ -41,6 +44,11 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 
 Tant que l'id vaut 0, le bouton affiche « Bientôt ». Dans Studio il affiche « Tester »
 et donne le pass gratuitement pour essayer.
+
+## Codes promo
+
+Ils sont dans ServerScriptService > Codes (`src/server/Codes.luau`), invisibles pour les joueurs :
+BIENVENUE, BLOXIE, ENTREPOT. Ajoute les tiens en majuscules ; chacun sert une fois par joueur.
 
 ## Modifier
 

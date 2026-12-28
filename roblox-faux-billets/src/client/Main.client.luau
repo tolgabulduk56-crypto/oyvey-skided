@@ -83,7 +83,11 @@ local function sound(file: string, volume: number): Sound
 	return make("Sound", SoundService, { SoundId = "rbxasset://sounds/" .. file, Volume = volume })
 end
 local ping, click = sound("electronicpingshort.wav", 0.4), sound("clickfast.wav", 0.5)
+local muted = false
 local function play(s: Sound, speed: number)
+	if muted then
+		return
+	end
 	s.PlaybackSpeed = speed
 	s:Play()
 end
@@ -99,6 +103,16 @@ outline(cashPill, GOLD, 4)
 local coin = frame(cashPill, UDim2.fromOffset(6, 6), UDim2.fromOffset(42, 42), Vector2.zero, GOLD, 21)
 label(coin, 0, 0, 42, 42, "$", 30, INK, TITLE, Enum.TextXAlignment.Center)
 local cashText = label(cashPill, 52, 2, 226, 50, "0 $", 36, GOLD, TITLE, Enum.TextXAlignment.Center)
+
+local muteButton = make("TextButton", root, {
+	Position = UDim2.new(0.5, 162, 0, 15), Size = UDim2.fromOffset(40, 40), BackgroundColor3 = INK, BorderSizePixel = 0,
+	Text = "🔊", TextSize = 20, Font = BODY, TextColor3 = WHITE,
+})
+corner(muteButton, 20)
+muteButton.Activated:Connect(function()
+	muted = not muted
+	muteButton.Text = if muted then "🔇" else "🔊"
+end)
 
 local heatBox = frame(root, UDim2.new(0.5, 0, 0, 70), UDim2.fromOffset(240, 24), Vector2.new(0.5, 0), INK, 12)
 local _, heatFill = bar(heatBox, 3, 3, 234, 18, GREEN)
@@ -158,31 +172,42 @@ local truckText = label(truckBox, 0, 2, 102, 22, "", 15, WHITE, TITLE, Enum.Text
 local truckTime = label(truckBox, 0, 21, 102, 20, "", 13, GOLD, BODY, Enum.TextXAlignment.Center)
 
 -- Gauche : quatre gros boutons, à portée de pouce
-local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(188, 188), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
-local function menuButton(column: number, row: number, icon: string, name: string, color: Color3): (TextButton, Frame, TextLabel)
+local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(168, 256), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
+local function menuButton(column: number, row: number, icon: string, name: string, color: Color3): (TextButton, Frame, TextLabel, TextLabel)
 	local b = make("TextButton", menu, {
-		Position = UDim2.fromOffset(column * 98, row * 98), Size = UDim2.fromOffset(90, 90),
+		Position = UDim2.fromOffset(column * 88, row * 88), Size = UDim2.fromOffset(80, 80),
 		BackgroundColor3 = color, BorderSizePixel = 0, Text = "", AutoButtonColor = true,
 	})
 	corner(b, 24)
 	chunky(b)
-	label(b, 0, 6, 90, 46, icon, 38, WHITE, BODY, Enum.TextXAlignment.Center)
-	label(b, 0, 50, 90, 24, name, 16, INK, TITLE, Enum.TextXAlignment.Center)
+	label(b, 0, 5, 80, 40, icon, 33, WHITE, BODY, Enum.TextXAlignment.Center)
+	local caption = label(b, 0, 44, 80, 22, name, 15, INK, TITLE, Enum.TextXAlignment.Center)
 	local dot = frame(b, UDim2.new(1, -6, 0, 6), UDim2.fromOffset(32, 32), Vector2.new(0.5, 0.5), RED, 16)
 	outline(dot, INK, 3)
 	local count = label(dot, 0, 0, 32, 32, "", 18, WHITE, TITLE, Enum.TextXAlignment.Center)
 	dot.Visible = false
-	return b, dot, count
+	return b, dot, count, caption
 end
 local shopButton, badge, badgeText = menuButton(0, 0, "🛒", "ATELIER", GREEN)
 local phoneButton, phoneBadge, phoneBadgeText = menuButton(1, 0, "📱", "OFFRES", rgb(178, 150, 255))
 local teamButton = menuButton(0, 1, "👷", "ÉQUIPE", rgb(110, 196, 255))
 local robuxButton = menuButton(1, 1, "👑", "VIP", GOLD)
+local giftButton, giftBadge, giftBadgeText, giftCaption = menuButton(0, 2, "🎁", "CADEAU", rgb(255, 150, 176))
+giftBadgeText.Text = "!"
+local rideButton, _, _, rideCaption = menuButton(1, 2, "🛴", "ROULER", rgb(150, 224, 212))
+giftButton.Activated:Connect(function()
+	remotes.Buy:FireServer("cadeau")
+end)
+local rideOwned = false
+rideButton.Activated:Connect(function()
+	remotes.Buy:FireServer(if rideOwned then "rouler" else "trottinette") -- premier appui : l'acheter
+end)
 
 -- État reçu du serveur ---------------------------------------------------------
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
+	stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -313,6 +338,7 @@ local TABS = {
 	{ id = "materiel", name = "🔧 Matériel", title = "Améliore ton atelier" },
 	{ id = "fournitures", name = "📦 Stock", title = "Commande tes fournitures" },
 	{ id = "equipe", name = "👷 Équipe", title = "Embauche ton équipe" },
+	{ id = "succes", name = "🏆 Succès", title = "Succès et codes promo" },
 	{ id = "robux", name = "👑 Boutique", title = "Pass et packs d'argent" },
 }
 local currentTab = "materiel"
@@ -411,7 +437,7 @@ for _, line in ipairs(shopLines) do
 	end })
 end
 for _, c in ipairs({
-	{ "materiel", "imprimantes", rgb(74, 144, 226), "Commander" }, { "equipe", "imprimeurs", rgb(60, 110, 190), "Embaucher" },
+	{ "materiel", "imprimantes", rgb(74, 144, 226), "Commander" }, { "materiel", "trottinette", rgb(80, 190, 175), "Acheter" }, { "equipe", "imprimeurs", rgb(60, 110, 190), "Embaucher" },
 	{ "equipe", "magasinier", rgb(80, 160, 100), "Embaucher" }, { "equipe", "guetteurs", rgb(130, 100, 190), "Embaucher" },
 }) do
 	local tab, id = c[1] :: string, c[2] :: string
@@ -425,6 +451,50 @@ for _, c in ipairs({
 		parts.nextUp.Text = if cost then `> {Config.effect(id, level + 1)}` else ""
 		setPips(level)
 		return offer(s, cost, Config.blockedBy(id, level, s.levels.base), c[4] :: string)
+	end })
+end
+local trophyReady = 0
+for _, trophy in ipairs(Config.Trophies) do
+	local kind = trophy.kind
+	local row, parts, paint, setPips = addRow("succes", kind, trophy.icon, rgb(214, 160, 40), #trophy.goals, buyer("succes:" .. kind))
+	table.insert(rows, { tab = "succes", frame = row, update = function(s)
+		local claimed, count = s.trophies[kind] or 0, s.stats[kind] or 0
+		local goal = trophy.goals[claimed + 1]
+		parts.name.Text = trophy.name
+		parts.now.Text = `{Config.format(count)} {trophy.text}`
+		setPips(claimed)
+		if not goal then
+			parts.nextUp.Text = "Bravo !"
+			paint("TERMINÉ", GOLD, INK)
+			return false
+		end
+		parts.nextUp.Text = `Objectif : {Config.format(goal)}`
+		local reward = Config.money(Config.TrophyRewards[claimed + 1] * Config.cargo(s.levels, s.rebirths))
+		local ready = count >= goal
+		if ready then
+			trophyReady += 1
+		end
+		paint(if ready then `Prendre {reward}` else reward, if ready then GREEN else SOFT, if ready then INK else MUTED)
+		return false
+	end })
+end
+do -- code promo
+	local box: TextBox
+	local row, parts, paint = addRow("succes", "code", "🎟️", rgb(110, 196, 255), 0, function()
+		if box.Text ~= "" then
+			remotes.Buy:FireServer("code:" .. box.Text)
+			box.Text = ""
+		end
+	end)
+	parts.name.Text = "Code promo"
+	box = make("TextBox", row, {
+		Name = "Code", Position = UDim2.fromOffset(9, 64), Size = UDim2.new(1, -18, 0, 40), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		Text = "", PlaceholderText = "Écris ton code", TextSize = 16, Font = BODY, TextColor3 = INK, ClearTextOnFocus = false,
+	})
+	corner(box, 12)
+	paint("Valider", GREEN, INK)
+	table.insert(rows, { tab = "succes", frame = row, update = function()
+		return false
 	end })
 end
 do -- salaires
@@ -506,7 +576,7 @@ for _, product in ipairs(Config.Products) do
 	end)
 end
 
-local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 300), BackgroundTransparency = 1 })
+local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 340), BackgroundTransparency = 1 })
 local tabButtons = {}
 local function showTab(id: string)
 	currentTab = id
@@ -586,6 +656,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		toggleShop()
 	elseif not processed and input.KeyCode == Enum.KeyCode.T then
 		togglePhone()
+	elseif not processed and input.KeyCode == Enum.KeyCode.V then
+		remotes.Buy:FireServer("rouler")
 	end
 end)
 
@@ -986,16 +1058,21 @@ local function render(s: State)
 	tween(bagFill, 0.2, { Size = UDim2.fromScale(math.clamp(s.bag / capacity, 0, 1), 1) })
 
 	local heat = math.floor(s.heat)
-	heatText.Text = `Suspicion {heat} %`
+	heatText.Text = if s.night then `🌙 Suspicion {heat} %` else `Suspicion {heat} %`
 	tween(heatFill, 0.3, { Size = UDim2.fromScale(s.heat / 100, 1) })
 	heatFill.BackgroundColor3 = if heat >= 70 then RED elseif heat >= 40 then rgb(240, 160, 60) else rgb(46, 132, 88)
 
 	local affordable = 0
+	trophyReady = 0
 	for _, row in ipairs(rows) do
 		if row.update(s) then
 			affordable += 1
 		end
 	end
+	tabButtons.succes.Text = if trophyReady > 0 then `🏆 Succès ({trophyReady})` else "🏆 Succès"
+	rideOwned = s.levels.trottinette > 0
+	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0))
+	rideCaption.TextSize = if s.riding then 12 else 15
 	badge.Visible = affordable > 0
 	badgeText.Text = tostring(affordable)
 
@@ -1133,6 +1210,9 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		play(ping, 1.1)
 	elseif kind == "welcome" then
 		welcome(extra)
+	elseif kind == "trophy" then
+		toast(message, GOLD)
+		play(ping, 1.5)
 	elseif kind == "move" then
 		startPlacing(message)
 	elseif kind == "parcel" then
@@ -1225,6 +1305,35 @@ local function makeBills(belt: Belt)
 	end
 end
 
+-- Employés et imprimantes en mouvement. Garde la position de départ de chaque modèle.
+local restPose: { [Model]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+local function animate(belt: Belt, time: number)
+	local running = belt.model:GetAttribute("Running")
+	local team = belt.model:FindFirstChild("Equipe")
+	local printers = belt.model:FindFirstChild("Imprimantes")
+	for i, m in ipairs(team and team:GetChildren() or {}) do
+		if m:IsA("Model") then
+			local rest = restPose[m] or m:GetPivot()
+			restPose[m] = rest
+			if team and team:GetAttribute("Greve") then
+				m:PivotTo(rest)
+			elseif m.Name == "Imprimeur" then
+				local beat = if running then math.sin(time * 6 + i) else 0
+				m:PivotTo(rest * CFrame.Angles(-0.07 - beat * 0.07, 0, 0))
+			else -- surveille à gauche et à droite
+				m:PivotTo(rest * CFrame.Angles(0, math.sin(time * 0.8 + i) * 0.7, 0))
+			end
+		end
+	end
+	for i, m in ipairs(printers and printers:GetChildren() or {}) do
+		if m:IsA("Model") then
+			local rest = restPose[m] or m:GetPivot()
+			restPose[m] = rest
+			m:PivotTo(if running then rest * CFrame.new(math.sin(time * 31 + i) * 0.04, 0, 0) else rest)
+		end
+	end
+end
+
 local function updateBelt(belt: Belt, dt: number)
 	local near = (camera.CFrame.Position - belt.cf.Position).Magnitude < VIEW_DISTANCE
 	local tier = belt.model:GetAttribute("Tier") or 1
@@ -1268,6 +1377,9 @@ local function updateBelt(belt: Belt, dt: number)
 				BillArt.setUV(bill.art, uv)
 			end
 		end
+	end
+	if show then
+		animate(belt, os.clock())
 	end
 	belt.shown = show
 end
@@ -1345,6 +1457,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 			truckTime.Text = if soon < math.huge then "⏱ " .. clockText(soon) else "arrivé !"
 		end
+		local giftLeft = if s.giftAt then s.giftAt - workspace:GetServerTimeNow() else nil
+		giftBadge.Visible = giftLeft ~= nil and giftLeft <= 0
+		giftCaption.Text = if not giftLeft then "DEMAIN" elseif giftLeft <= 0 then "CADEAU" else clockText(s.giftAt :: number)
 		local gap = s.cash - shownCash
 		shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
 		cashText.Text = Config.money(shownCash + 0.5)

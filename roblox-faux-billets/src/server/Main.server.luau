@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local World = require(script.Parent.World)
 local Data = require(script.Parent.Data)
+local Codes = require(script.Parent.Codes)
 
 local TICK = 0.1
 local AUTOSAVE = 90
@@ -35,6 +36,8 @@ type Session = {
 	day: number, streak: number, welcome: { any }?,
 	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
 	sheets: number, ink: number, orders: { Order }, layout: Config.Layout, passes: { [string]: boolean },
+	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
+	play: number, playDay: number, gifts: number, riding: Model?,
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
@@ -43,6 +46,7 @@ type Session = {
 }
 
 local plots, buyers, airport, dealers = World.build()
+local night = false
 local rush: number? = nil -- client à l'heure de pointe
 local sessions: { [Player]: Session } = {}
 local taken: { [number]: Player } = {}
@@ -73,7 +77,10 @@ local function inside(s: Session): boolean
 end
 
 local function snapshot(s: Session)
+	local gift = Config.Gifts[s.gifts + 1]
 	return {
+		stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
+		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
 		sheets = s.sheets, ink = s.ink, orders = s.orders, layout = s.layout,
@@ -104,6 +111,8 @@ local function save(s: Session): boolean
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, rebirths = s.rebirths, total = s.total,
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
+		stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
+		play = s.play, playDay = s.playDay, gifts = s.gifts,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -221,6 +230,19 @@ local function pickMission(s: Session): Config.Mission
 end
 
 local function progress(s: Session, kind: string, amount: number)
+	-- succès : compte tout depuis le début, à travers les renaissances
+	local before = s.stats[kind] or 0
+	s.stats[kind] = before + amount
+	for _, trophy in ipairs(Config.Trophies) do
+		if trophy.kind == kind then
+			for _, goal in ipairs(trophy.goals) do
+				if before < goal and before + amount >= goal then
+					s.dirty = true
+					notice(s, "trophy", `🏆 Succès : {trophy.name} ! Récompense dans l'atelier`)
+				end
+			end
+		end
+	end
 	for i, m in ipairs(s.missions) do
 		if m.kind == kind then
 			m.done = math.min(m.goal, m.done + amount)
@@ -250,6 +272,7 @@ local function rollGold(s: Session, count: number, chance: number)
 	end
 	if found > 0 then
 		s.gold += found
+		progress(s, "or", found)
 		notice(s, "gold", if found == 1 then "BILLET EN OR !" else `{found} BILLETS EN OR !`)
 	end
 end
@@ -488,7 +511,94 @@ local function tryFree(s: Session, key: string)
 	end
 end
 
+-- Trottinette ------------------------------------------------------------------
+local function setRiding(s: Session, on: boolean)
+	if s.riding then
+		s.riding:Destroy()
+		s.riding = nil
+	end
+	local root = rootOf(s.player)
+	local humanoid = root and (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
+	if root and humanoid then
+		humanoid.WalkSpeed = if on then Config.RIDE_SPEED else Config.WALK_SPEED
+		if on then
+			s.riding = World.scooter(root)
+		end
+	end
+	s.dirty = true
+end
+
+local function claimTrophy(s: Session, kind: string)
+	for _, trophy in ipairs(Config.Trophies) do
+		local done = s.trophies[kind] or 0
+		local goal = trophy.goals[done + 1]
+		if trophy.kind == kind and goal and (s.stats[kind] or 0) >= goal then
+			s.trophies[kind] = done + 1
+			local reward = math.floor(Config.TrophyRewards[done + 1] * Config.cargo(s.levels, s.rebirths))
+			earn(s, reward)
+			notice(s, "sell", `+{Config.money(reward)}`)
+			return
+		end
+	end
+end
+
+local function claimGift(s: Session)
+	local gift = Config.Gifts[s.gifts + 1]
+	if not gift then
+		notice(s, "error", "Plus de cadeau aujourd'hui, reviens demain !")
+	elseif s.play < gift.at * 60 then
+		notice(s, "error", "Ton cadeau n'est pas encore prêt")
+	else
+		s.gifts += 1
+		local reward = math.floor(gift.cargos * Config.cargo(s.levels, s.rebirths) * (if s.levels.passVip > 0 then 2 else 1))
+		earn(s, reward)
+		notice(s, "sell", `+{Config.money(reward)}`)
+	end
+end
+
+local function useCode(s: Session, raw: string)
+	if os.clock() - s.codeAt < 1 then -- empêche d'essayer des milliers de codes
+		return
+	end
+	s.codeAt = os.clock()
+	local code = string.upper((string.gsub(raw, "%s", "")))
+	local gift = Codes[code]
+	if not gift then
+		notice(s, "error", "Ce code n'existe pas")
+	elseif table.find(s.codes, code) then
+		notice(s, "error", "Tu as déjà utilisé ce code")
+	else
+		table.insert(s.codes, code)
+		local supplies = gift.packs * Config.pack("feuilles", s.levels, s.rebirths)
+		s.sheets += supplies
+		s.ink += supplies
+		local reward = math.floor(gift.cargos * Config.cargo(s.levels, s.rebirths))
+		earn(s, reward)
+		notice(s, "sell", `+{Config.money(reward)}`)
+		notice(s, "buy", "🎟️ Code accepté !")
+	end
+end
+
 local function buy(s: Session, id: string)
+	if string.sub(id, 1, 7) == "succes:" then
+		claimTrophy(s, string.sub(id, 8))
+		return
+	elseif string.sub(id, 1, 5) == "code:" then
+		useCode(s, string.sub(id, 6, 40))
+		return
+	elseif id == "cadeau" then
+		claimGift(s)
+		return
+	elseif id == "rouler" then
+		if s.levels.trottinette == 0 then
+			notice(s, "error", "Achète d'abord la trottinette à l'atelier")
+		elseif s.raid then
+			notice(s, "error", "Pas de trottinette pendant une descente !")
+		else
+			setRiding(s, s.riding == nil)
+		end
+		return
+	end
 	if string.sub(id, 1, 5) == "robux" then
 		tryFree(s, string.sub(id, 7))
 		return
@@ -536,6 +646,9 @@ local function buy(s: Session, id: string)
 	elseif id == "imprimantes" then
 		order(s, id, Config.PRINTER_TIME, 1)
 		notice(s, "buy", "🚚 Imprimante d'appoint : livraison en route")
+	elseif id == "trottinette" then
+		s.levels[id] = 1
+		notice(s, "buy", "🛴 Trottinette achetée ! Touche V ou bouton ROULER")
 	else -- employé : commence tout de suite
 		s.levels[id] = level + 1
 		World.setTeam(s.plot, s.levels)
@@ -579,6 +692,9 @@ local function startRaid(s: Session)
 	local car = World.policeCar()
 	car:PivotTo(CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir))
 	car.Parent = workspace
+	if s.riding then
+		setRiding(s, false)
+	end
 	s.raid = { left = Config.RAID_TIME, car = car, position = position, trail = { here } }
 	s.dirty = true
 	notice(s, "raid", "POLICE ! Rentre vite dans ta base !")
@@ -668,7 +784,7 @@ local function sell(s: Session, index: number)
 	local gain = math.floor(units * Config.billValue(s.levels, s.rebirths) * mult)
 	s.bag, s.gold = 0, 0
 	earn(s, gain)
-	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count))
+	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count) * (if night then Config.NIGHT_HEAT else 1))
 	s.tutorial = math.max(s.tutorial, 2)
 	s.dirty = true
 	notice(s, "sell", `+{Config.money(gain)}`, count)
@@ -807,7 +923,7 @@ local function deliver(s: Session, spot: number)
 	s.gold = math.min(s.gold, s.bag) -- on garde les billets en or tant qu'il reste de la place
 	earn(s, deal.price)
 	-- un contrat inquiète la police mais ne déclenche pas la descente à lui seul
-	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels))
+	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels) * (if night then Config.NIGHT_HEAT else 1))
 	notice(s, "sell", `+{Config.money(deal.price)}`, deal.count)
 	progress(s, "contrat", 1)
 	progress(s, "vendre", deal.count)
@@ -838,13 +954,31 @@ local function rebirth(s: Session)
 	for i, kind in ipairs(Config.FirstMissions) do
 		s.missions[i] = Config.newMission(kind, s.levels, s.rebirths)
 	end
+	setRiding(s, false)
 	applyLevels(s)
 	applyPasses(s)
 	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} pour toujours`)
 	task.spawn(save, s)
 end
 
+-- Temps de jeu du jour, pour les cadeaux de présence
+local function stepGifts(s: Session, dt: number)
+	local today = os.time() // 86400
+	if s.playDay ~= today then
+		s.playDay, s.play, s.gifts = today, 0, 0
+		s.dirty = true
+	end
+	local gift = Config.Gifts[s.gifts + 1]
+	local before = s.play
+	s.play += dt
+	if gift and before < gift.at * 60 and s.play >= gift.at * 60 then
+		s.dirty = true
+		notice(s, "parcel", "🎁 Un cadeau t'attend !")
+	end
+end
+
 local function step(s: Session, dt: number)
+	stepGifts(s, dt)
 	stepPhone(s)
 	stepOrders(s)
 	stepWages(s)
@@ -995,7 +1129,7 @@ local function onCharacter(player: Player, character: Model)
 	if not humanoid or not root then
 		return
 	end
-	humanoid.WalkSpeed = Config.WALK_SPEED
+	setRiding(s, false)
 	refreshBox(s)
 	humanoid.Died:Connect(function()
 		if sessions[player] == s and s.raid then
@@ -1051,6 +1185,14 @@ local function loadReceipts(raw: any): { string }
 		end
 	end
 	return list
+end
+
+local function loadCounts(raw: any, max: number): { [string]: number }
+	local counts = {}
+	for _, trophy in ipairs(Config.Trophies) do
+		counts[trophy.kind] = number(type(raw) == "table" and raw[trophy.kind], max)
+	end
+	return counts
 end
 
 local function ownedPasses(userId: number): { [string]: boolean }
@@ -1130,6 +1272,8 @@ local function onPlayer(player: Player)
 		sheets = if d.sheets == nil then Config.START_SUPPLIES else number(d.sheets, 1e6),
 		ink = if d.ink == nil then Config.START_SUPPLIES else number(d.ink, 1e6),
 		orders = loadOrders(d.orders, levels), layout = loadLayout(d.layout, levels), passes = passes,
+		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, 3), codes = loadReceipts(d.codes), codeAt = 0,
+		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil,
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
@@ -1406,8 +1550,17 @@ task.spawn(function()
 	end
 end)
 
+local startedAt = os.clock() - 60 -- commence en début de matinée
 while true do
 	local dt = math.min(task.wait(TICK), 1)
+	local dark = World.setTime(os.clock() - startedAt)
+	if dark ~= night then
+		night = dark
+		for _, s in pairs(sessions) do
+			s.dirty = true
+			notice(s, "rush", if dark then "🌙 La nuit tombe : la police est moins attentive" else "☀️ Le jour se lève")
+		end
+	end
 	for _, s in pairs(sessions) do
 		step(s, dt)
 		flush(s)

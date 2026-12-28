@@ -590,6 +590,7 @@ end
 function World.setTeam(plot: Plot, levels: Config.Levels)
 	plot.team:ClearAllChildren()
 	local strike = levels.greve > 0
+	plot.team:SetAttribute("Greve", strike)
 	local function worker(x: number, z: number, look: number, shirt: Color3, job: string)
 		local m = Instance.new("Model")
 		m.Name = job
@@ -662,6 +663,7 @@ function World.makePlot(root: Instance, index: number): Plot
 	screenGui.CanvasSize = Vector2.new(528, 240)
 	screenGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	screenGui.Parent = screen
+	sign(screen, "BLOXIE PRINT & CO.", rgb(255, 206, 70), Enum.NormalId.Back)
 	local infoPart = part(model, Vector3.new(18, 2, 0.4), cf * CFrame.new(11, 13.4, 23.2), rgb(24, 26, 34))
 	local info = sign(infoPart, "", rgb(255, 255, 255), Enum.NormalId.Front)
 
@@ -961,7 +963,12 @@ end
 local function lampPost(root: Instance, x: number, z: number, toward: number)
 	cylinder(root, 0.3, 13, CFrame.new(x, 6.5, z), DARK, M.Metal)
 	part(root, Vector3.new(0.4, 0.4, 5), CFrame.new(x, 13, z + toward * 2.3), DARK, M.Metal)
-	part(root, Vector3.new(1.1, 0.4, 2.4), CFrame.new(x, 12.7, z + toward * 4), rgb(255, 236, 180), M.Neon)
+	local bulb = part(root, Vector3.new(1.1, 0.4, 2.4), CFrame.new(x, 12.7, z + toward * 4), rgb(255, 236, 180), M.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = rgb(255, 220, 160)
+	light.Range = 26
+	light.Brightness = 1.2
+	light.Parent = bulb
 end
 
 local function bench(root: Instance, cf: CFrame)
@@ -1115,11 +1122,49 @@ local function buildCity(root: Instance)
 	alive.Parent = root
 end
 
+-- Heure du monde selon les secondes écoulées. Renvoie vrai la nuit.
+local wasNight: boolean? = nil
+function World.setTime(seconds: number): boolean
+	local t = seconds % (Config.DAY_TIME + Config.NIGHT_TIME)
+	local night = t >= Config.DAY_TIME
+	-- jour de 7 h à 19 h, nuit de 19 h à 7 h
+	Lighting.ClockTime = if night then (19 + (t - Config.DAY_TIME) / Config.NIGHT_TIME * 12) % 24 else 7 + t / Config.DAY_TIME * 12
+	if night ~= wasNight then
+		wasNight = night
+		Lighting.Ambient = if night then rgb(92, 92, 128) else rgb(120, 118, 130)
+		Lighting.OutdoorAmbient = if night then rgb(96, 100, 146) else rgb(140, 138, 150)
+	end
+	return night
+end
+
+-- Trottinette fixée sous le joueur
+function World.scooter(root: BasePart): Model
+	local m = Instance.new("Model")
+	m.Name = "Trottinette"
+	local cf = root.CFrame
+	part(m, Vector3.new(1.1, 0.25, 4.4), cf * CFrame.new(0, -2.75, -0.4), rgb(255, 206, 70), M.Metal)
+	part(m, Vector3.new(0.25, 3.8, 0.25), cf * CFrame.new(0, -1, -2.6), rgb(40, 44, 54), M.Metal)
+	part(m, Vector3.new(2.2, 0.25, 0.25), cf * CFrame.new(0, 0.9, -2.6), rgb(40, 44, 54), M.Rubber)
+	part(m, Vector3.new(0.4, 0.4, 0.2), cf * CFrame.new(0, 0.5, -2.8), rgb(255, 250, 210), M.Neon)
+	for _, z in ipairs({ -2.6, 1.6 }) do
+		cylinder(m, 0.45, 0.3, cf * CFrame.new(0, -2.75, z) * CFrame.Angles(0, 0, math.rad(90)), rgb(28, 28, 32), M.Rubber)
+	end
+	for _, d in ipairs(m:GetChildren()) do
+		local p = d :: Part
+		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = p
+		weld.Parent = p
+		p.Anchored = false
+	end
+	m.Parent = root.Parent
+	return m
+end
+
 function World.build()
-	Lighting.ClockTime = 16.2
 	Lighting.Brightness = 2.4
-	Lighting.Ambient = rgb(120, 118, 130)
-	Lighting.OutdoorAmbient = rgb(140, 138, 150)
+	World.setTime(0)
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Density = 0.28
 	atmosphere.Color = rgb(255, 226, 196)

@@ -152,13 +152,17 @@ local fakeInstance = {
 	end,
 }
 roblox.implementMethod("Model", "PivotTo", function(m, cf)
-	local root = m.PrimaryPart or m:FindFirstChild("HumanoidRootPart")
-	local delta = cf * root.CFrame:Inverse()
+	local pivot = m.PrimaryPart or m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
+	local move = cf * pivot.CFrame:Inverse()
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.CFrame = delta * d.CFrame
+			d.CFrame = move * d.CFrame
 		end
 	end
+end)
+roblox.implementMethod("Model", "GetPivot", function(m)
+	local first = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+	return if first then first.CFrame else roblox.CFrame.new()
 end)
 roblox.implementMethod("ParticleEmitter", "Emit", function() end)
 local toServer, toClient, seen = {}, {}, {}
@@ -821,7 +825,58 @@ check(state().rebirths == 1 and state().cash < 100 and state().levels.presse == 
 client(1)
 snap("hud_identite", gui)
 
+-- Trottinette, succès, codes, cadeaux, nuit
+local function press(what)
+	buyEvent:FireServer(what)
+	run(0.3)
+end
+check((state().trophies.vendre or 0) == 0 and state().stats.vendre > 200, "les statistiques survivent à la renaissance")
+local before = state().cash
+press("succes:vendre")
+check(state().trophies.vendre == 1 and state().cash >= before + 2 * Config.cargo(state().levels, 1), "un succès paie sa récompense")
+press("succes:nimporte")
+for _ = 1, 5 do
+	press("succes:vendre")
+end
+check(state().trophies.vendre <= 3, "un succès ne se prend pas à l'infini")
+press("rouler")
+check(not state().riding, "pas de trottinette sans l'acheter")
+press("trottinette")
+press("rouler")
+local rider = me.Character
+check(state().riding and rider.Humanoid.WalkSpeed == Config.RIDE_SPEED and rider:FindFirstChild("Trottinette") ~= nil, "la trottinette accélère")
+press("rouler")
+check(not state().riding and rider.Humanoid.WalkSpeed == Config.WALK_SPEED and not rider:FindFirstChild("Trottinette"), "on descend de la trottinette")
+run(1)
+before = state().sheets
+press("code: bienvenue ")
+check(state().sheets > before, "un code promo marche")
+run(1)
+before = state().sheets
+press("code:BIENVENUE")
+check(state().sheets <= before, "un code ne sert qu'une fois")
+local taken = 0
+for _ = 1, #Config.Gifts do
+	while state().giftAt and state().giftAt > now do
+		run(5)
+	end
+	before = state().cash
+	press("cadeau")
+	taken += if state().cash > before then 1 else 0
+end
+before = state().cash
+press("cadeau")
+check(taken == #Config.Gifts and not state().giftAt and state().cash < before + Config.cargo(state().levels, 1), "cadeaux de présence : cinq par jour, pas plus")
+local seenNight, seenDay
+for _ = 1, 700 do
+	run(1)
+	seenNight = seenNight or state().night
+	seenDay = seenDay or not state().night
+end
+check(seenNight and seenDay, "le jour et la nuit alternent")
+
 -- Gamepass et produits
+buyEvent:FireServer("nimporte")
 signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
 inStudio = true
 local value = Config.billValue(state().levels, state().rebirths)
@@ -855,9 +910,9 @@ run(10)
 check(decision == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "achat non validé si la sauvegarde échoue")
 storeDown = false
 client(0.3)
-for _, tab in { "robux", "equipe", "fournitures" } do
+for _, tab in { "succes", "robux", "equipe", "fournitures" } do
 	for _, b in gui:GetDescendants() do
-		if b.ClassName == "TextButton" and ((tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
+		if b.ClassName == "TextButton" and ((tab == "succes" and string.find(b.Text, "🏆 Succès", 1, true)) or (tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
 			signal(b, "Activated"):Fire()
 		end
 	end
@@ -877,6 +932,10 @@ run(1)
 place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
 run(1)
 check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
+check(state().trophies.vendre >= 1 and state().stats.vendre > 200 and state().levels.trottinette == 1 and state().giftAt, "succès et trottinette gardés, cadeaux remis à zéro le lendemain")
+before = state().sheets
+press("code:BIENVENUE")
+check(state().sheets <= before, "un code déjà utilisé reste utilisé après la reconnexion")
 check(state().levels.passVip == 1 and state().levels.passArgent == 0, "un vrai pass est reconnu, un pass de test n'est pas gardé")
 check(seen.welcome[3].streak == 2, "les jours de suite sont comptés")
 run(130)
