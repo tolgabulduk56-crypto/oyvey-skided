@@ -97,7 +97,7 @@ Config.Water = { { -430, -330, 88 }, { -412, -215, 24 }, { -385, -130, 18 }, { -
 -- Lingots cachés dans la vallée (x, z) : chacun augmente pour toujours la valeur des billets
 Config.INGOT_BONUS = 0.02
 Config.Ingots = {
-	{ -366, -330 }, { -404, -22 }, { 334, -432 }, { 60, 332 }, { -578, 112 }, { -446, 368 },
+	{ -366, -330 }, { -404, -22 }, { 334, -432 }, { 60, 298 }, { -578, 112 }, { -446, 368 },
 	{ 610, -40 }, { 380, -470 }, { -230, -560 }, { -250, 560 }, { 330, 300 }, { -620, -300 },
 }
 Config.City = Vector3.new(272, 0, 232) -- demi-tailles de la ville
@@ -314,6 +314,8 @@ Config.Trophies = {
 	{ kind = "semer", icon = "🚓", name = "Insaisissable", text = "descentes semées", goals = { 1, 5, 20, 60, 200 } },
 	{ kind = "or", icon = "⭐", name = "Chercheur d'or", text = "billets en or", goals = { 5, 50, 300, 2000, 12000 } },
 	{ kind = "pointe", icon = "🔥", name = "Opportuniste", text = "ventes à l'heure de pointe", goals = { 2, 10, 40, 120, 400 } },
+	{ kind = "course", icon = "🏁", name = "Pilote", text = "médailles gagnées", goals = { 1, 5, 15, 40, 100 } },
+	{ kind = "lingot", icon = "🪙", name = "Explorateur", text = "lingots trouvés", goals = { 1, 3, 6, 9, 12 } },
 }
 
 -- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre

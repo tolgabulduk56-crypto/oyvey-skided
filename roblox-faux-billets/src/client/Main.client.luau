@@ -364,6 +364,12 @@ end
 -- Atelier (boutique) -------------------------------------------------------
 -- voile sombre derrière les grandes fenêtres
 local dim = make("Frame", root, { Name = "Voile", Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(4, 14, 16), BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 19 })
+local function closeMap()
+	local open = root:FindFirstChild("Carte") :: Frame?
+	if open and open.Visible then
+		open.Visible, dim.Visible = false, false
+	end
+end
 local shop = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(860, 616), Vector2.new(0.5, 0.5), PANEL, 24)
 shop.Name = "Bureau"
 shop.Visible = false
@@ -733,10 +739,7 @@ local function togglePhone(open: boolean?)
 	if show then
 		pop(phone)
 		shop.Visible, dim.Visible = false, false
-		local open = root:FindFirstChild("Carte")
-		if open then
-			open.Visible = false
-		end
+		closeMap()
 	end
 	play(click, if show then 1.3 else 0.9)
 end
@@ -768,6 +771,9 @@ local function toggleShop(open: boolean?)
 	if show and not atComputer() then
 		return
 	end
+	if show then
+		closeMap()
+	end
 	shop.Visible, dim.Visible = show, show
 	if show then
 		pop(shop)
@@ -787,6 +793,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		remotes.Buy:FireServer("rouler")
 	end
 end)
+
+local movers: { Model } = {} -- police et réparateurs, suivis à chaque image
 
 -- Carte de la vallée. Dessinée à la première ouverture ; toucher la carte pose un repère.
 local worldMap = { marker = nil :: Vector3?, update = nil :: any }
@@ -897,7 +905,13 @@ do
 		pin("base", Config.PlotSpots[s.plot])
 		pin("rdv", if s.deal then Config.dealFrame(s.deal.spot).Position else nil)
 		pin("mallette", place("Mallette"))
-		pin("police", if s.raid then place("Police") else nil)
+		local chase: Vector3? = nil
+		for _, m in ipairs(movers) do
+			if s.raid and m:GetAttribute("Cible") == player.UserId then
+				chase = m:GetPivot().Position
+			end
+		end
+		pin("police", chase)
 		pin("repere", worldMap.marker)
 		ingotText.Text = `🪙 Lingots cachés : {#s.found}/{#Config.Ingots}  (+{#s.found * 2} % de valeur)`
 	end
@@ -1074,6 +1088,7 @@ local function celebrate(title: string, tier: number, subtitle: string)
 		reveal:Destroy()
 	end
 	toggleShop(false)
+	closeMap()
 	local info = Config.Tiers[tier]
 	local r = make("Frame", root, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 50 })
 	reveal = r
@@ -1206,6 +1221,13 @@ do
 		rain.Enabled = now and not high and not sheltered
 		snow.Enabled = high and not sheltered
 		rain.Rate, snow.Rate = if light then 140 else 420, if light then 60 else 160
+	end
+	function extras.raceText()
+		local race = state and (state :: any).race
+		if race then
+			local time = workspace:GetServerTimeNow() - race.at
+			goalText.Text = `🏁 {string.format("%d:%02d", time // 60, time % 60)}   Porte {race.gate - 1}/{Config.RACE_GATES}`
+		end
 	end
 	function extras.follow()
 		if rain.Enabled or snow.Enabled then
@@ -1526,6 +1548,8 @@ local function render(s: State)
 		raidTitle.Text = `POLICE ! {math.ceil(s.raid)} s`
 		goalText.Text = "Rentre dans ta base pour éviter l'amende"
 		pointTo((home * CFrame.new(0, 2, -20)).Position, RED)
+	elseif s.race then
+		extras.raceText()
 	elseif s.bag == 0 and s.tutorial < 2 then
 		goalText.Text = "1. Ramasse tes billets dans la caisse"
 		pointTo((home * CFrame.new(0, 2, -11)).Position, GOLD)
@@ -1630,6 +1654,7 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		end
 	elseif kind == "base" then
 		toggleShop(false)
+		closeMap()
 		floater(message, GOLD, 64)
 		toast(`Matériel débloqué jusqu'au niveau {extra}`, GREEN)
 		for i = 1, 4 do
@@ -1671,6 +1696,7 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 	elseif kind == "raid" then
 		togglePhone(false)
 		toggleShop(false)
+		closeMap()
 	elseif kind == "escaped" then
 		toast(message, GREEN)
 		play(ping, 1.6)
@@ -1720,7 +1746,6 @@ type Belt = { model: Instance, cf: CFrame, tier: number, screenTier: number, bil
 local belts: { Belt } = {}
 
 -- Police et réparateur : le serveur donne un but dix fois par seconde, on y glisse à chaque image
-local movers: { Model } = {}
 local function addMover(m: Instance)
 	if m:IsA("Model") and (m.Name == "Police" or m.Name == "Reparateur") then
 		table.insert(movers, m)
@@ -2057,11 +2082,7 @@ end)
 
 local function updateTexts()
 	worldMap.update()
-	local running = state and (state :: any).race
-	if running then
-		local time = workspace:GetServerTimeNow() - running.at
-		goalText.Text = `🏁 {string.format("%d:%02d", time // 60, time % 60)}   Porte {running.gate - 1}/{Config.RACE_GATES}`
-	end
+	extras.raceText()
 	extras.update(extras.insideAt ~= nil and os.clock() - extras.insideAt < 0.5, fast)
 	-- le téléphone prend la droite de l'écran : le reste se décale
 	local shift = if phone.Visible and phone.Position.X.Scale == 1 then -150 else 0

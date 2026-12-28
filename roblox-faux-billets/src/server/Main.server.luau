@@ -121,7 +121,7 @@ local function save(s: Session): boolean
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
 		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
-		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest,
+		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest, raceAt = s.raceAt,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -779,6 +779,7 @@ local function startRaid(s: Session)
 		dir = (position - here).Unit
 	end
 	local car = World.policeCar()
+	car:SetAttribute("Cible", s.player.UserId)
 	local start = CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir)
 	;(car.PrimaryPart :: BasePart).CFrame = start
 	car:SetAttribute("But", start)
@@ -1171,6 +1172,7 @@ local function stepIngots(s: Session)
 		if (root.CFrame.Position - position).Magnitude < 7 and not table.find(s.found, i) then
 			table.insert(s.found, i)
 			s.levels.lingots = #s.found
+			progress(s, "lingot", 1)
 			refreshPlot(s)
 			s.dirty = true
 			notice(s, "trophy", `🪙 Lingot caché {#s.found}/{#Config.Ingots} ! Tes billets valent +{#s.found * 2} % pour toujours`)
@@ -1231,10 +1233,11 @@ local function stepRace(s: Session)
 	end
 	for _, medal in ipairs(Config.Medals) do
 		if speed >= medal.speed then
-			if os.clock() < s.raceAt then
-				notice(s, "mission", `{medal.icon} {medal.name} en {clock} ! Prochaine récompense dans {math.ceil((s.raceAt - os.clock()) / 60)} min`)
+			progress(s, "course", 1)
+			if os.time() < s.raceAt then
+				notice(s, "mission", `{medal.icon} {medal.name} en {clock} ! Prochaine récompense dans {math.ceil((s.raceAt - os.time()) / 60)} min`)
 			else
-				s.raceAt = os.clock() + Config.RACE_COOLDOWN
+				s.raceAt = os.time() + Config.RACE_COOLDOWN
 				local reward = math.floor(medal.reward * Config.cargo(s.levels, s.rebirths))
 				earn(s, reward)
 				notice(s, "mission", `{medal.icon} {medal.name} en {clock}{if record then ", record" else ""} ! +{Config.money(reward)}`)
@@ -1552,6 +1555,8 @@ local function onPlayer(player: Player)
 		talents[talent.key] = number(type(d.talents) == "table" and d.talents[talent.key], Config.TALENT_MAX)
 		levels[talent.key] = talents[talent.key]
 	end
+	local found = loadFound(d.found)
+	levels.lingots = #found
 	local capacity = Config.capacity(levels)
 	local rebirths = number(d.rebirths, 1e6)
 	local bag = number(d.bag, capacity)
@@ -1569,7 +1574,7 @@ local function onPlayer(player: Player)
 		broken = false, wear = 0, breakAt = math.random(Config.BREAK_MIN, Config.BREAK_MAX),
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
-		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = loadFound(d.found), race = nil, raceAt = 0, raceBest = number(d.raceBest, 1e5),
+		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = found, race = nil, raceAt = number(d.raceAt, 1e12), raceBest = number(d.raceBest, 1e5),
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),

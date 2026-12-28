@@ -1161,6 +1161,15 @@ do -- lingots cachés
 		assert(Relief.edge(p[1], p[2]) < 0.97, "lingot hors de portée " .. i)
 		assert(Relief.height(p[1], p[2]) < 30, "lingot trop haut " .. i)
 	end
+	for i, bar in workspace.Carte.Lingots:GetChildren() do
+		for _, d in workspace.Carte:GetDescendants() do
+			if d ~= bar and d:IsA("BasePart") and d.CanCollide then
+				local gap = d.CFrame:PointToObjectSpace(bar.CFrame.Position)
+				local half = d.Size / 2
+				assert(math.abs(gap.X) > half.X or math.abs(gap.Y) > half.Y or math.abs(gap.Z) > half.Z, bar.Name .. " dans un mur")
+			end
+		end
+	end
 	local first = workspace.Carte.Lingots.Lingot2.CFrame.Position
 	go(me, first)
 	run(0.5)
@@ -1169,6 +1178,7 @@ do -- lingots cachés
 	check(#state().found == 1, "un lingot ne compte qu'une fois")
 	local saved = state().levels.lingots
 	assert(saved == 1, "bonus appliqué")
+	check(state().stats.lingot == 1 and state().stats.course == 1, "succès de la vallée comptés")
 end
 run(1)
 before = state().sheets
@@ -1244,6 +1254,10 @@ client(0.3)
 check(gui:FindFirstChild("Accueil", true).Parent.Visible, "l'ordinateur reste ouvert devant l'écran")
 check(gui:FindFirstChild("Accueil", true).Visible, "l'ordinateur s'ouvre sur l'accueil")
 snap("hud_accueil", gui)
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.M }, false)
+check(gui:FindFirstChild("Carte", true).Visible and not gui:FindFirstChild("Bureau", true).Visible, "la carte remplace l'ordinateur")
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
+check(not gui:FindFirstChild("Carte", true).Visible and gui:FindFirstChild("Bureau", true).Visible, "l'ordinateur remplace la carte")
 for _, tab in { "succes", "talents", "robux", "equipe", "fournitures" } do
 	for _, b in gui:GetDescendants() do
 		if b.Name == "Onglet_" .. tab then
@@ -1267,6 +1281,7 @@ place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
 run(1)
 check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
 check(state().levels.talVitesse == 1 and state().paint == 2, "talents et peinture sont sauvegardés")
+check(#state().found == 1 and state().levels.lingots == 1, "le bonus des lingots est gardé au retour")
 check(state().trophies.vendre >= 1 and state().stats.vendre > 200 and state().levels.trottinette == 1 and state().giftAt, "succès et trottinette gardés, cadeaux remis à zéro le lendemain")
 before = state().sheets
 press("code:BIENVENUE")
