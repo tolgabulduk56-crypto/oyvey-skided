@@ -352,6 +352,10 @@ local function fetch()
 	run(0.3)
 end
 
+local function desk()
+	go(me, at(me, Config.Computer[1], Config.Computer[2] - 4))
+end
+
 -- Export pour l'aperçu visuel
 local function dump(inst)
 	local o = { class = inst.ClassName, name = inst.Name, kids = {} }
@@ -427,6 +431,7 @@ check(state().cash == 100 and state().bag == 0, "Kévin achète 20 billets pour 
 local buyEvent = place:GetService("ReplicatedStorage").Remotes.Buy
 buyEvent:FireServer("papier")
 run(0.3)
+check(plotOf(me):GetAttribute("Petite") and not plotOf(me):FindFirstChild("Tapis"), "on commence avec une petite imprimante, sans tapis")
 check(state().cash == 60 and state().levels.papier == 0 and #state().orders == 1, "commander du papier")
 buyEvent:FireServer("papier")
 run(0.3)
@@ -739,6 +744,7 @@ while Config.realism(state().levels) < 100 and now - start < 9 * 3600 do
 end
 print("      paliers : " .. table.concat(milestones, ", "))
 print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes, {repairs} pannes, réglages {state().levels.reglages}`)
+check(plotOf(me):FindFirstChild("Tapis") ~= nil and not plotOf(me):GetAttribute("Petite"), "le tapis arrive avec les vraies machines")
 check(repairs > 0, "les pannes arrivent et se réparent")
 check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
 print(`      équipe : {state().levels.imprimeurs} imprimeurs, {state().levels.guetteurs} guetteurs, {state().levels.imprimantes} imprimantes`)
@@ -798,10 +804,21 @@ go(me, at(me, 0, -16))
 client(3)
 check(state().cash > 0, "l'argent rentre")
 if out then
+	desk()
 	signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
 	client(0.2)
 	snap("hud_atelier", gui)
+	desk()
 	signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
+	local computer = gui:FindFirstChild("Accueil", true).Parent
+	check(not computer.Visible, "F ferme l'ordinateur")
+	signal(plotOf(me):FindFirstChild("Ordinateur", true), "Triggered"):Fire(me)
+	check(computer.Visible, "le bouton de l'ordinateur l'ouvre")
+	go(me, at(me, 0, -40))
+	client(0.3)
+	check(not computer.Visible, "l'ordinateur se ferme quand on s'éloigne")
+	signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
+	check(not computer.Visible, "impossible de l'ouvrir de loin")
 	local belt = Instance.new("Folder")
 	local BillArt = env.require(place:GetService("ReplicatedStorage").Shared.BillArt)
 	for i = 1, 8 do
@@ -830,6 +847,7 @@ if out then
 			World.setGear(p, line.id, Config.Bases[i].limit)
 		end
 	end
+	World.setBase(World.makePlot(copies, 5), 0) -- le tout début de partie
 	snap("bases", copies)
 	snap("monde", workspace)
 end
@@ -938,6 +956,7 @@ check(seenNight and seenDay, "le jour et la nuit alternent")
 
 -- Gamepass et produits
 buyEvent:FireServer("nimporte")
+desk()
 signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
 inStudio = true
 local value = Config.billValue(state().levels, state().rebirths)
@@ -971,6 +990,9 @@ run(10)
 check(decision == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "achat non validé si la sauvegarde échoue")
 storeDown = false
 client(0.3)
+client(0.2)
+check(gui:FindFirstChild("Accueil", true).Visible, "l'ordinateur s'ouvre sur l'accueil")
+snap("hud_accueil", gui)
 for _, tab in { "succes", "talents", "robux", "equipe", "fournitures" } do
 	for _, b in gui:GetDescendants() do
 		if b.ClassName == "TextButton" and ((tab == "succes" and string.find(b.Text, "🏆 Succès", 1, true)) or (tab == "talents" and string.find(b.Text, "🧬", 1, true)) or (tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then

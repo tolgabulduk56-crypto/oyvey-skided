@@ -123,9 +123,10 @@ local goalBox = frame(root, UDim2.new(0.5, 0, 0, 102), UDim2.fromOffset(500, 34)
 outline(goalBox, INK, 3)
 local goalText = label(goalBox, 14, 0, 472, 34, "", 16, INK, BODY, Enum.TextXAlignment.Center)
 
--- Droite : le billet en cours, puis les missions. fit() les place sous la liste des joueurs
-local side = make("Frame", root, { Name = "Cote", Position = UDim2.new(1, -14, 0, 200), Size = UDim2.fromOffset(256, 350), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1 })
-local card = frame(side, UDim2.new(), UDim2.fromOffset(256, 204), Vector2.zero, PANEL, 20)
+-- Page d'accueil de l'ordinateur : le billet en cours, les missions, le cadeau et le résumé
+local side = make("Frame", nil, { Name = "Accueil", Position = UDim2.fromOffset(166, 66), Size = UDim2.fromOffset(676, 480), BackgroundTransparency = 1 })
+local sideScale = make("UIScale", side, {})
+local card = frame(side, UDim2.fromOffset(4, 4), UDim2.fromOffset(256, 204), Vector2.zero, PANEL, 20)
 local cardStroke = outline(card, SOFT, 4)
 local billHolder = frame(card, UDim2.fromOffset(8, 8), UDim2.fromOffset(240, 110), Vector2.zero, INK, 10)
 local uvButton = make("TextButton", card, {
@@ -143,16 +144,32 @@ realismText.TextStrokeColor3 = INK
 local valueText = label(card, 12, 176, 130, 20, "", 15, GREEN, BODY)
 local rateText = label(card, 112, 176, 132, 20, "", 12, MUTED, BODY, Enum.TextXAlignment.Right)
 
-local missionBox = frame(side, UDim2.fromOffset(0, 214), UDim2.fromOffset(256, 130), Vector2.zero, PANEL, 20)
-outline(missionBox, INK, 3)
+local missionBox = frame(side, UDim2.fromOffset(276, 4), UDim2.fromOffset(396, 134), Vector2.zero, INK, 20)
 local missionRows = {}
 for i = 1, 3 do
 	local y = 8 + (i - 1) * 40
-	local back, fill = bar(missionBox, 8, y, 240, 34, SOFT)
-	local text = label(back, 10, 0, 160, 34, "", 13, WHITE, BODY)
-	local reward = label(back, 150, 0, 80, 34, "", 13, GOLD, BODY, Enum.TextXAlignment.Right)
+	local back, fill = bar(missionBox, 8, y, 380, 38, SOFT)
+	back.BackgroundColor3 = PANEL
+	local text = label(back, 14, 0, 250, 38, "", 15, WHITE, BODY)
+	local reward = label(back, 250, 0, 116, 38, "", 15, GOLD, BODY, Enum.TextXAlignment.Right)
 	text.ZIndex, reward.ZIndex = 5, 5
 	missionRows[i] = { text = text, reward = reward, fill = fill }
+end
+local giftButton = make("TextButton", side, {
+	Position = UDim2.fromOffset(276, 150), Size = UDim2.fromOffset(396, 58), BackgroundColor3 = rgb(255, 150, 176), BorderSizePixel = 0,
+	Text = "", TextSize = 19, Font = TITLE, TextColor3 = INK,
+})
+corner(giftButton, 18)
+chunky(giftButton)
+giftButton.Activated:Connect(function()
+	remotes.Buy:FireServer("cadeau")
+end)
+-- six informations en deux lignes de trois
+local infoTexts = {}
+for i = 1, 6 do
+	local box = frame(side, UDim2.fromOffset(4 + ((i - 1) % 3) * 226, 222 + ((i - 1) // 3) * 82), UDim2.fromOffset(216, 72), Vector2.zero, INK, 16)
+	local name = label(box, 14, 8, 190, 20, "", 14, MUTED, BODY)
+	infoTexts[i] = { name = name, value = label(box, 14, 30, 190, 32, "", 20, WHITE, TITLE) }
 end
 
 -- Bas, centre : une seule barre avec les feuilles, l'encre, le sac et les livraisons
@@ -171,8 +188,8 @@ local truckBox = chip(450, 102)
 local truckText = label(truckBox, 0, 2, 102, 22, "", 15, WHITE, TITLE, Enum.TextXAlignment.Center)
 local truckTime = label(truckBox, 0, 21, 102, 20, "", 13, GOLD, BODY, Enum.TextXAlignment.Center)
 
--- Gauche : quatre gros boutons, à portée de pouce
-local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(168, 256), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
+-- Gauche : seulement le téléphone et la trottinette, le reste est dans l'ordinateur
+local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(80, 168), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
 local function menuButton(column: number, row: number, icon: string, name: string, color: Color3): (TextButton, Frame, TextLabel, TextLabel)
 	local b = make("TextButton", menu, {
 		Position = UDim2.fromOffset(column * 88, row * 88), Size = UDim2.fromOffset(80, 80),
@@ -188,16 +205,8 @@ local function menuButton(column: number, row: number, icon: string, name: strin
 	dot.Visible = false
 	return b, dot, count, caption
 end
-local shopButton, badge, badgeText = menuButton(0, 0, "🛒", "ATELIER", GREEN)
-local phoneButton, phoneBadge, phoneBadgeText = menuButton(1, 0, "📱", "OFFRES", rgb(178, 150, 255))
-local teamButton = menuButton(0, 1, "👷", "ÉQUIPE", rgb(110, 196, 255))
-local robuxButton = menuButton(1, 1, "👑", "VIP", GOLD)
-local giftButton, giftBadge, giftBadgeText, giftCaption = menuButton(0, 2, "🎁", "CADEAU", rgb(255, 150, 176))
-giftBadgeText.Text = "!"
-local rideButton, _, _, rideCaption = menuButton(1, 2, "🛴", "ROULER", rgb(150, 224, 212))
-giftButton.Activated:Connect(function()
-	remotes.Buy:FireServer("cadeau")
-end)
+local phoneButton, phoneBadge, phoneBadgeText = menuButton(0, 0, "📱", "OFFRES", rgb(178, 150, 255))
+local rideButton, _, _, rideCaption = menuButton(0, 1, "🛴", "ROULER", rgb(150, 224, 212))
 local rideOwned = false
 rideButton.Activated:Connect(function()
 	remotes.Buy:FireServer(if rideOwned then "rouler" else "trottinette") -- premier appui : l'acheter
@@ -315,7 +324,8 @@ local shop = frame(root, UDim2.new(0.5, 0, 0, 70), UDim2.fromOffset(860, 570), V
 shop.Visible = false
 shop.Active = true
 shop.ZIndex = 20
-outline(shop, INK, 5)
+outline(shop, rgb(30, 32, 40), 12) -- le cadre de l'écran
+side.Parent = shop
 local shopTitle = label(shop, 164, 10, 500, 44, "", 30, GOLD, TITLE)
 local closeButton = make("TextButton", shop, {
 	Position = UDim2.new(1, -14, 0, 12), Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0),
@@ -335,14 +345,15 @@ local grid = make("UIGridLayout", list, {
 type Row = { tab: string, frame: Frame, update: (any) -> boolean }
 local rows: { Row } = {}
 local TABS = {
-	{ id = "materiel", name = "🔧 Matériel", title = "Améliore ton atelier" },
+	{ id = "accueil", name = "🏠 Accueil", title = "Bloxie OS" },
+	{ id = "materiel", name = "🔧 Matériel", title = "Commande ton matériel" },
 	{ id = "fournitures", name = "📦 Stock", title = "Commande tes fournitures" },
 	{ id = "equipe", name = "👷 Équipe", title = "Embauche ton équipe" },
 	{ id = "succes", name = "🏆 Succès", title = "Succès et codes promo" },
 	{ id = "talents", name = "🧬 Talents", title = "Talents permanents" },
 	{ id = "robux", name = "👑 Boutique", title = "Pass et packs d'argent" },
 }
-local currentTab = "materiel"
+local currentTab = "accueil"
 
 local function orderOf(s: any, id: string): any
 	for _, o in ipairs(s.orders) do
@@ -606,7 +617,7 @@ for _, product in ipairs(Config.Products) do
 	end)
 end
 
-local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 400), BackgroundTransparency = 1 })
+local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 470), BackgroundTransparency = 1 })
 local tabButtons = {}
 local function showTab(id: string)
 	currentTab = id
@@ -623,6 +634,8 @@ local function showTab(id: string)
 		row.frame.Visible = row.tab == id
 	end
 	list.CanvasPosition = Vector2.zero
+	list.Visible = id ~= "accueil"
+	side.Visible = id == "accueil"
 end
 for i, tab in ipairs(TABS) do
 	local b = make("TextButton", tabBar, {
@@ -636,7 +649,7 @@ for i, tab in ipairs(TABS) do
 	end)
 	tabButtons[tab.id] = b
 end
-showTab("materiel")
+showTab("accueil")
 
 local function togglePhone(open: boolean?)
 	local show = if open == nil then not phone.Visible else open
@@ -656,9 +669,25 @@ phoneClose.Activated:Connect(function()
 	togglePhone(false)
 end)
 
+-- L'ordinateur est dans la base : il faut être devant pour s'en servir
+local function atComputer(): boolean
+	local s = state :: any
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local model = s and plotsFolder:FindFirstChild("Entrepot" .. s.plot)
+	if not hrp or not model then
+		return false
+	end
+	local here = model:GetAttribute("CF"):PointToObjectSpace(hrp.CFrame.Position)
+	return (Vector3.new(here.X, 0, here.Z) - Vector3.new(Config.Computer[1], 0, Config.Computer[2])).Magnitude < Config.COMPUTER_RANGE
+end
+
 local function toggleShop(open: boolean?)
 	local show = if open == nil then not shop.Visible else open
 	if show == shop.Visible then
+		return
+	end
+	if show and not atComputer() then
 		return
 	end
 	shop.Visible = show
@@ -666,17 +695,6 @@ local function toggleShop(open: boolean?)
 		phone.Visible = false
 	end
 	play(click, if show then 1.2 else 0.9)
-end
--- Chaque bouton ouvre son onglet, ou ferme la fenêtre s'il est déjà affiché
-for id, b in pairs({ materiel = shopButton, equipe = teamButton, robux = robuxButton }) do
-	b.Activated:Connect(function()
-		if shop.Visible and currentTab == id then
-			toggleShop(false)
-		else
-			showTab(id)
-			toggleShop(true)
-		end
-	end)
 end
 closeButton.Activated:Connect(function()
 	toggleShop(false)
@@ -920,6 +938,7 @@ end
 
 local shownCash = 0
 local shownTier = 0
+local giftReady = false
 local carryingPrinter = false
 
 -- Mode placement : la machine flotte devant le joueur, par pas de 1 stud ----------
@@ -1116,8 +1135,7 @@ local function render(s: State)
 	rideOwned = s.levels.trottinette > 0
 	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0, s.rebirths))
 	rideCaption.TextSize = if s.riding then 12 else 15
-	badge.Visible = affordable > 0
-	badgeText.Text = tostring(affordable)
+	tabButtons.materiel.Text = if affordable > 0 then `🔧 Matériel ({affordable})` else "🔧 Matériel"
 
 	renderPhone(s.offers, s.deal)
 	sheetText.Text = `📄 {Config.format(s.sheets)}`
@@ -1134,6 +1152,20 @@ local function render(s: State)
 		end
 	end
 	truckText.Text = `🚚 {#s.orders} colis`
+	truckBox.Visible = #s.orders > 0
+	dock.Size = UDim2.fromOffset(if #s.orders > 0 then 560 else 452, 60)
+	local strike = s.levels.greve > 0
+	for i, info2 in ipairs({
+		{ "🎖️ Rang", Config.rank(s.rebirths) },
+		{ "⚡ Production", string.format("%.1f billets/s", 1 / Config.interval(s.levels)) },
+		{ "👷 Employés", if strike then "En grève !" else tostring(Config.workers(s.levels)) },
+		{ "🧬 Points de talent", tostring(Config.talentPoints(s.levels, s.rebirths)) },
+		{ "🚓 Recherche", if s.wanted > 0 then string.rep("★", s.wanted) else "Aucune" },
+		{ "🌙 Hors ligne", `{Config.money(Config.offlineRate(s.levels, s.rebirths) * 3600)}/h` },
+	}) do
+		infoTexts[i].name.Text = info2[1]
+		infoTexts[i].value.Text = info2[2]
+	end
 	carryingPrinter = false
 	for _, o in ipairs(s.orders) do
 		carryingPrinter = carryingPrinter or (o.id == "imprimantes" and o.carried)
@@ -1141,6 +1173,7 @@ local function render(s: State)
 	raidLayer.Visible = s.raid ~= nil
 	fixerButton.Visible = s.broken and not s.raid
 	local home = plotFrame(s.plot)
+	local computer = (home * CFrame.new(Config.Computer[1], 2, Config.Computer[2] - 3)).Position
 	if s.raid then
 		raidTitle.Text = `POLICE ! {math.ceil(s.raid)} s`
 		goalText.Text = "Rentre dans ta base pour éviter l'amende"
@@ -1152,14 +1185,14 @@ local function render(s: State)
 		goalText.Text = "2. Va vendre ton sac à Kévin, au bac à sable"
 		pointTo(buyerPosition(1), GOLD)
 	elseif s.tutorial < 3 then
-		goalText.Text = `3. Achète du matériel dans l'atelier ({Config.money(Config.cost("papier", 0, s.rebirths))})`
-		pointTo(nil, GOLD)
+		goalText.Text = `3. Commande du matériel sur l'ordinateur ({Config.money(Config.cost("papier", 0, s.rebirths))})`
+		pointTo(computer, GOLD)
 	elseif carried then
 		if carried == "imprimantes" then
 			goalText.Text = "🔧 Va dans ta base pour poser l'imprimante"
 			pointTo((home * CFrame.new(9, 2, -14)).Position, GOLD)
 		else
-			local spot = Config.spotOf(s.layout, carried, s.levels.base)
+			local spot = if carried == "presse" then { 0, Config.pressZ(s.levels.presse) } else Config.spotOf(s.layout, carried, s.levels.base)
 			goalText.Text = `🔧 Installe : {Config.LineById[carried].title}`
 			pointTo((home * CFrame.new(spot[1], 2, spot[2])).Position, GOLD)
 		end
@@ -1170,8 +1203,8 @@ local function render(s: State)
 		goalText.Text = "📦 Récupère ton colis devant ta base"
 		pointTo((home * CFrame.new(14.5, 2, -29)).Position, GOLD)
 	elseif (s.sheets == 0 or s.ink == 0) and not orderOf(s, if s.sheets == 0 then "feuilles" else "cartouches") then
-		goalText.Text = if s.sheets == 0 then "📄 Plus de feuilles : commande-en (Atelier > Stock)" else "🎨 Plus d'encre : commande-en (Atelier > Stock)"
-		pointTo(nil, GOLD)
+		goalText.Text = if s.sheets == 0 then "📄 Plus de feuilles : commande-en (ordinateur)" else "🎨 Plus d'encre : commande-en (ordinateur)"
+		pointTo(computer, GOLD)
 	elseif s.deal then
 		if s.bag >= s.deal.count then
 			goalText.Text = `📱 Livre {s.deal.count} billets : {Config.DealSpots[s.deal.spot].name}`
@@ -1199,6 +1232,10 @@ local function render(s: State)
 			goalText.Text = `Sac plein, meilleur client : {Config.Buyers[best].name}`
 		elseif realism >= 100 then
 			goalText.Text = "Va à l'aéroport pour changer d'identité"
+		elseif giftReady then
+			goalText.Text = "🎁 Un cadeau t'attend sur l'ordinateur"
+		elseif affordable > 0 then
+			goalText.Text = `💻 {affordable} {if affordable > 1 then "achats possibles" else "achat possible"} sur l'ordinateur`
 		elseif saving then
 			local price = Config.cost("base", s.levels.base, s.rebirths) :: number
 			goalText.Text = `🏗️ Économise pour : {baseNames[s.levels.base + 2]}  {Config.money(s.cash)} / {Config.money(price)}`
@@ -1312,8 +1349,7 @@ local function fit()
 	local inner = width - 180
 	local columns = math.max(1, inner // 212)
 	grid.CellSize = UDim2.fromOffset(inner // columns - 8, 168)
-	-- petit écran : pas de liste de joueurs, on remonte pour laisser le bouton de saut libre
-	side.Position = UDim2.new(1, -14, 0, if view.Y < 500 then 70 else 200)
+	sideScale.Scale = math.min(1, inner / 676)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
@@ -1335,6 +1371,12 @@ type Belt = { model: Instance, cf: CFrame, tier: number, screenTier: number, bil
 local belts: { Belt } = {}
 
 local function addPlot(model: Instance)
+	local pc = model:FindFirstChild("Ordinateur", true)
+	if pc then
+		(pc :: ProximityPrompt).Triggered:Connect(function()
+			toggleShop()
+		end)
+	end
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("ProximityPrompt") then
 			watchPrompt(model, d)
@@ -1426,15 +1468,21 @@ local function updateBelt(belt: Belt, dt: number)
 	if show and belt.model:GetAttribute("Running") then
 		belt.travel = (belt.travel + dt / (belt.model:GetAttribute("Interval") or 1) / POOL) % 1
 	end
+	local small = belt.model:GetAttribute("Petite")
 	if show or belt.shown then
 		for i, bill in ipairs(belt.bills) do
 			local t = (belt.travel + i / POOL) % 1
-			bill.part.CFrame = if show
-				then belt.cf * CFrame.new(0, 2.86, 10.5 - t * 19) * CFrame.Angles(0, (i % 3 - 1) * 0.08, 0)
-				else CFrame.new(0, -400, 0)
-			-- sous le portique bleu (z de 0 à -4), le billet révèle ses marques cachées
 			local z = 10.5 - t * 19
 			local uv = z < 0.4 and z > -4.4
+			local place = CFrame.new(0, 2.86, z) * CFrame.Angles(0, (i % 3 - 1) * 0.08, 0)
+			if small then
+				-- sort de la petite imprimante et tombe dans la caisse
+				local p = t * 3
+				uv = false
+				place = if p < 1 then CFrame.new(0, 2.95 - math.max(0, p - 0.4) ^ 2 * 5, -5 - p * 5.5) * CFrame.Angles(-math.max(0, p - 0.4) * 0.8, 0, 0) else CFrame.new(0, -400, 0)
+			end
+			bill.part.CFrame = if show then belt.cf * place else CFrame.new(0, -400, 0)
+			-- sous le portique bleu (z de 0 à -4), le billet révèle ses marques cachées
 			if uv ~= bill.uv and bill.art then
 				bill.uv = uv
 				BillArt.setUV(bill.art, uv)
@@ -1524,8 +1572,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 			fixerButton.Text = if s.fixAt then `🚐 Réparé dans {clockText(s.fixAt)}` else `📞 Appeler un réparateur (Q) : {Config.money(Config.fixerPrice(s.levels, s.rebirths))}`
 		end
 		local giftLeft = if s.giftAt then s.giftAt - workspace:GetServerTimeNow() else nil
-		giftBadge.Visible = giftLeft ~= nil and giftLeft <= 0
-		giftCaption.Text = if not giftLeft then "DEMAIN" elseif giftLeft <= 0 then "CADEAU" else clockText(s.giftAt :: number)
+		giftReady = giftLeft ~= nil and giftLeft <= 0
+		giftButton.Text = if not giftLeft then "🎁 Plus de cadeau aujourd'hui" elseif giftReady then "🎁 Prendre mon cadeau !" else `🎁 Prochain cadeau dans {clockText(s.giftAt :: number)}`
+		if shop.Visible and (s.raid or not atComputer()) then
+			toggleShop(false)
+		end
 		local gap = s.cash - shownCash
 		shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
 		cashText.Text = Config.money(shownCash + 0.5)

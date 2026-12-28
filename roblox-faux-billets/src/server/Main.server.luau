@@ -244,7 +244,7 @@ local function progress(s: Session, kind: string, amount: number)
 			for _, goal in ipairs(trophy.goals) do
 				if before < goal and before + amount >= goal then
 					s.dirty = true
-					notice(s, "trophy", `🏆 Succès : {trophy.name} ! Récompense dans l'atelier`)
+					notice(s, "trophy", `🏆 Succès : {trophy.name} ! Récompense sur l'ordinateur`)
 				end
 			end
 		end
@@ -642,7 +642,7 @@ local function buy(s: Session, id: string)
 		return
 	elseif id == "rouler" then
 		if s.levels.trottinette == 0 then
-			notice(s, "error", "Achète d'abord la trottinette à l'atelier")
+			notice(s, "error", "Achète d'abord la trottinette sur l'ordinateur")
 		elseif s.raid then
 			notice(s, "error", "Pas de trottinette pendant une descente !")
 		else
@@ -1045,7 +1045,7 @@ local function stepGifts(s: Session, dt: number)
 	s.play += dt
 	if gift and before < gift.at * 60 and s.play >= gift.at * 60 then
 		s.dirty = true
-		notice(s, "parcel", "🎁 Un cadeau t'attend !")
+		notice(s, "parcel", "🎁 Un cadeau t'attend sur l'ordinateur !")
 	end
 end
 
@@ -1148,7 +1148,7 @@ local function step(s: Session, dt: number)
 		s.sheets -= made
 		s.ink -= made
 		if made > 0 and (s.sheets == 0 or s.ink == 0) then
-			notice(s, "error", if s.sheets == 0 then "Plus de feuilles ! Commandes-en à l'atelier" else "Plus d'encre ! Commandes-en à l'atelier")
+			notice(s, "error", if s.sheets == 0 then "Plus de feuilles ! Commandes-en sur l'ordinateur" else "Plus d'encre ! Commandes-en sur l'ordinateur")
 		end
 	end
 	-- livreur : vend une partie du stock au prix normal, sans attirer la police
@@ -1225,6 +1225,7 @@ local function releasePlot(plot: World.Plot)
 	plot.sign.Text = "GARAGE LIBRE"
 	plot.info.Text = ""
 	plot.handPrompt.Enabled = false
+	plot.pcPrompt.Enabled = false
 	World.setStock(plot, 0, Config.Capacity[1])
 	World.setBase(plot, 0)
 	for _, line in ipairs(Config.Lines) do
@@ -1446,6 +1447,7 @@ local function onPlayer(player: Player)
 	welcomeBack(s, number(d.seen, 1e12))
 	plot.model:SetAttribute("Owner", player.UserId)
 	plot.handPrompt.Enabled = true
+	plot.pcPrompt.Enabled = true
 	applyLevels(s)
 	refreshPlot(s)
 	plot.onMove = function(who, id)

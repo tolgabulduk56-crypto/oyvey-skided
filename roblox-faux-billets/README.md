@@ -16,19 +16,20 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 
 - La presse imprime toute seule ; marche près de la caisse pour remplir ton sac.
 - Vends ton sac en ville, sur l'avenue. 5 clients : plus ils paient, plus ils sont exigeants.
-- Achète du matériel à l'atelier (touche F) ou devant chaque machine.
+- Achète du matériel sur l'ordinateur ou devant chaque machine.
 - 8 billets différents selon le réalisme (0 à 100 %).
 - Ta base évolue : garage, maison, entrepôt, base secrète. Chacune débloque du matériel.
-- Chaque billet use 1 feuille et 1 dose d'encre : commande-les (Atelier > Stock).
+- Chaque billet use 1 feuille et 1 dose d'encre : commande-les (ordinateur > Stock).
 - Tout est livré devant ta base : récupère le colis, puis installe la machine.
 - Les imprimantes en plus se posent où tu veux ; touche R près d'une machine pour la déplacer.
 - Dès l'entrepôt : imprimeurs, magasinier et guetteurs, payés chaque minute (sinon grève).
+- L'ordinateur de ta base (touche C) sert à tout acheter, voir ton billet, tes missions et tes cadeaux.
 - Trottinette (400 $) : touche V ou bouton pour rouler, sauf pendant une descente.
 - La nuit, les ventes attirent 30 % de suspicion en moins.
-- Cinq cadeaux par jour selon ton temps de jeu, et des succès à réclamer dans l'atelier.
+- Cinq cadeaux par jour selon ton temps de jeu, et des succès à réclamer sur l'ordinateur.
 - Chaque changement d'identité donne un point de talent, gardé pour toujours.
 - Une mallette perdue tombe en ville toutes les 2 minutes : suis le rayon doré.
-- La peinture de ta base se change gratuitement dans l'atelier.
+- La peinture de ta base se change gratuitement sur l'ordinateur.
 - Chaque nouveau lieu coûte cher : maison 50 000 $, entrepôt 5 millions, base secrète 250 millions.
 - Difficulté : la presse tombe en panne (touche Q ou bouton orange pour appeler un réparateur, payant), un client se lasse si tu lui vends
   trop souvent, et chaque descente ajoute une étoile de recherche (suspicion et amende plus fortes).

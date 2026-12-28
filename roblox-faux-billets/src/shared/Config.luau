@@ -13,7 +13,7 @@ Config.Lines = {
 	{
 		id = "presse", title = "Presse", icon = "🖨️", quality = true, base = 60, growth = 38,
 		color = Color3.fromRGB(74, 144, 226),
-		names = { "Feutres d'écolier", "Vieille imprimante", "Imprimante laser", "Presse à rouleaux", "Presse industrielle", "Presse quantique" },
+		names = { "Petite imprimante", "Grosse imprimante", "Imprimante laser", "Presse à rouleaux", "Presse industrielle", "Presse quantique" },
 	},
 	{
 		id = "papier", title = "Papier", icon = "📄", quality = true, base = 40, growth = 38,
@@ -258,6 +258,10 @@ Config.Stations = {
 	gravure = { 22, 8, 90 }, hologramme = { 22, -3, 90 }, stockage = { 22, -15, 90 }, avocat = { 15, 18, 0 },
 }
 
+-- Ordinateur de la base, sur le bureau à côté de la table de dessin (x, z)
+Config.Computer = { -16, 17 }
+Config.COMPUTER_RANGE = 16
+
 Config.LineById = {}
 for _, line in ipairs(Config.Lines) do
 	Config.LineById[line.id] = line
@@ -495,6 +499,11 @@ end
 export type Spot = { number } -- x, z, rotation
 export type Layout = { [string]: Spot }
 
+-- Au début, une petite imprimante posée juste derrière la caisse ; ensuite la presse au bout du tapis
+function Config.pressZ(level: number): number
+	return if level == 0 then -4.5 else 14
+end
+
 function Config.isPrinter(id: string): boolean
 	return string.match(id, "^imp%d$") ~= nil
 end
@@ -531,7 +540,7 @@ local function footprint(id: string, spot: Spot): (number, number, number, numbe
 end
 
 -- Zones toujours libres : tapis roulant, entrée, table de dessin
-local RESERVED = { { 0, 0, 14, 48 }, { 0, -21.5, 22, 5 }, { -13, 17, 7, 5 } }
+local RESERVED = { { 0, 0, 14, 48 }, { 0, -21.5, 22, 5 }, { -13.5, 17, 9, 5 } }
 
 function Config.canPlace(id: string, spot: Spot, base: number, layout: Layout, printers: number): boolean
 	local x, z, w, d = footprint(id, spot)

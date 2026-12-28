@@ -121,13 +121,25 @@ local gear: { [string]: (Instance, CFrame, number, Color3) -> () } = {}
 
 gear.presse = function(m, cf, level, color)
 	if level == 0 then
-		part(m, Vector3.new(9, 0.6, 5), cf * CFrame.new(0, 2.8, 0), WOOD, M.WoodPlanks)
-		for _, x in ipairs({ -4, 4 }) do
-			part(m, Vector3.new(0.6, 2.5, 4.4), cf * CFrame.new(x, 1.25, 0), WOOD, M.Wood)
+		-- petite imprimante de maison sur une table
+		part(m, Vector3.new(6, 0.4, 4), cf * CFrame.new(0, 2.4, 0), WOOD, M.WoodPlanks)
+		for _, x in ipairs({ -2.6, 2.6 }) do
+			for _, z in ipairs({ -1.6, 1.6 }) do
+				part(m, Vector3.new(0.4, 2.2, 0.4), cf * CFrame.new(x, 1.1, z), WOOD, M.Wood)
+			end
 		end
-		for i, c in ipairs({ rgb(225, 60, 55), rgb(55, 100, 220), rgb(60, 165, 80), rgb(255, 200, 40) }) do
-			cylinder(m, 0.22, 2, cf * CFrame.new(-3 + i * 1.2, 3.3, -0.6 + i * 0.3) * CFrame.Angles(0, i, 0), c, nil, true)
+		local white, black = rgb(240, 241, 244), rgb(44, 46, 54)
+		part(m, Vector3.new(4.4, 0.9, 3), cf * CFrame.new(0, 3.05, 0.2), white)
+		part(m, Vector3.new(3.7, 0.4, 0.2), cf * CFrame.new(0, 3.05, -1.32), rgb(18, 18, 22)) -- fente de sortie
+		part(m, Vector3.new(3.6, 0.12, 1.3), cf * CFrame.new(0, 2.72, -1.8), black) -- bac de sortie
+		part(m, Vector3.new(4.4, 0.5, 3), cf * CFrame.new(0, 3.75, 0.2), black)
+		part(m, Vector3.new(4.2, 0.2, 2.2), cf * CFrame.new(0, 4.1, 0.5), white) -- couvercle du scanner
+		part(m, Vector3.new(1.2, 0.35, 0.1), cf * CFrame.new(-1.3, 3.78, -1.34), rgb(90, 180, 255), M.Neon) -- écran
+		for k, c in ipairs({ rgb(90, 230, 120), rgb(230, 230, 235), rgb(230, 230, 235) }) do
+			part(m, Vector3.new(0.25, 0.25, 0.1), cf * CFrame.new(0.4 + k * 0.45, 3.78, -1.34), c, M.Neon)
 		end
+		part(m, Vector3.new(3.4, 1.7, 0.15), cf * CFrame.new(0, 4.7, 1.75) * CFrame.Angles(math.rad(18), 0, 0), black) -- bac à feuilles
+		part(m, Vector3.new(3, 1.9, 0.12), cf * CFrame.new(0, 4.9, 1.65) * CFrame.Angles(math.rad(18), 0, 0), rgb(255, 255, 255))
 		return
 	end
 	local w, h, d = 7 + level * 1.4, 3.5 + level * 0.9, 5 + level * 0.4
@@ -271,13 +283,14 @@ export type Plot = {
 	cf: CFrame,
 	sign: TextLabel,
 	info: TextLabel,
+	belt: Model, repairAt: Part,
 	rebirths: number, repairPrompt: ProximityPrompt, smoke: Smoke, alarm: Part,
 	paint: number, layout: Config.Layout, orders: { [string]: string }, onMove: ((Player, string) -> ())?,
 	printers: Folder, team: Folder, parcels: Part, parcelTape: Part, parcelGui: BillboardGui, parcelLabel: TextLabel, parcelPrompt: ProximityPrompt,
 	base: number, shell: Model, front: Part, screen: Part, infoPart: Part,
 	baseTitle: TextLabel, basePrice: TextLabel, basePrompt: ProximityPrompt,
 	stations: { [string]: { gear: Model, cf: CFrame, level: number, base: Part, anchor: Part, move: ProximityPrompt?, prompt: ProximityPrompt, title: TextLabel, price: TextLabel } },
-	handPrompt: ProximityPrompt,
+	handPrompt: ProximityPrompt, pcPrompt: ProximityPrompt,
 	crateLabel: TextLabel,
 	stack: Part,
 }
@@ -286,6 +299,17 @@ function World.setGear(plot: Plot, id: string, level: number)
 	local line = Config.LineById[id]
 	local s = plot.stations[id]
 	s.level = level
+	if id == "presse" then
+		local small = level == 0
+		s.cf = plot.cf * CFrame.new(0, 0.1, Config.pressZ(level))
+		s.base.CFrame = s.cf * CFrame.new(0, 0.02, 0)
+		s.anchor.CFrame = s.cf * CFrame.new(0, 3, if small then 3.4 else -3.4)
+		local gui = s.base:FindFirstChild("Info") :: BillboardGui
+		gui.StudsOffsetWorldSpace = Vector3.new(0, if small then 7.6 else 11, 0)
+		-- le tapis et la lumière bleue arrivent avec la première vraie machine
+		plot.belt.Parent = if small then nil else plot.model
+		plot.model:SetAttribute("Petite", small)
+	end
 	s.gear:ClearAllChildren()
 	gear[id](s.gear, s.cf, level, line.color)
 	local cost = Config.cost(id, level, plot.rebirths)
@@ -653,13 +677,17 @@ end
 function World.moveFixer(plot: Plot, m: Model, way: number, leaving: boolean, time: number)
 	local walking = way > 0 and way < 1
 	local step = if walking then math.abs(math.sin(time * 9)) * 0.25 else 0
-	local z = -36 + way * 43
+	local goal = if plot.stations.presse.level == 0 then -4 else 7
+	local z = -36 + way * (goal + 36)
 	m:PivotTo(plot.cf * CFrame.new(5.2, 4.7 + step, z) * CFrame.Angles(if way == 1 then -0.12 + math.sin(time * 10) * 0.08 else 0, if leaving then 0 else math.pi, 0))
 end
 
 function World.setBroken(plot: Plot, broken: boolean)
 	plot.repairPrompt.Enabled = broken and plot.model:GetAttribute("Owner") ~= 0
 	plot.smoke.Enabled = broken
+	local small = plot.stations.presse.level == 0
+	plot.alarm.CFrame = plot.cf * (if small then CFrame.new(2.6, 5.6, -4.5) else CFrame.new(5.5, 7.5, 12))
+	plot.repairAt.CFrame = plot.cf * (if small then CFrame.new(4, 3, -5) else CFrame.new(5.5, 3, 8.4))
 	plot.alarm.Transparency = if broken then 0 else 1
 end
 
@@ -709,23 +737,26 @@ function World.makePlot(root: Instance, index: number): Plot
 	local infoPart = part(model, Vector3.new(18, 2, 0.4), cf * CFrame.new(11, 13.4, 23.2), rgb(24, 26, 34))
 	local info = sign(infoPart, "", rgb(255, 255, 255), Enum.NormalId.Front)
 
+	local belt = Instance.new("Model")
+	belt.Name = "Tapis"
+	belt.Parent = model
 	-- convoyeur
-	part(model, Vector3.new(4.4, 0.4, 20), cf * CFrame.new(0, 2.6, 1.5), rgb(40, 42, 50), M.Rubber)
+	part(belt, Vector3.new(4.4, 0.4, 20), cf * CFrame.new(0, 2.6, 1.5), rgb(40, 42, 50), M.Rubber)
 	for _, x in ipairs({ -2.4, 2.4 }) do
-		part(model, Vector3.new(0.4, 0.8, 20), cf * CFrame.new(x, 2.7, 1.5), METAL, M.Metal)
+		part(belt, Vector3.new(0.4, 0.8, 20), cf * CFrame.new(x, 2.7, 1.5), METAL, M.Metal)
 		for _, z in ipairs({ -7, 1, 9 }) do
-			part(model, Vector3.new(0.5, 2.4, 0.5), cf * CFrame.new(x, 1.2, z), METAL, M.Metal)
+			part(belt, Vector3.new(0.5, 2.4, 0.5), cf * CFrame.new(x, 1.2, z), METAL, M.Metal)
 		end
 	end
 
 	-- portique à lumière bleue : les billets révèlent leurs secrets en passant dessous
 	local blue = rgb(70, 90, 255)
 	for _, x in ipairs({ -3, 3 }) do
-		part(model, Vector3.new(0.6, 6.4, 0.8), cf * CFrame.new(x, 3.2, -2), DARK, M.Metal)
+		part(belt, Vector3.new(0.6, 6.4, 0.8), cf * CFrame.new(x, 3.2, -2), DARK, M.Metal)
 	end
-	part(model, Vector3.new(6.6, 0.8, 5), cf * CFrame.new(0, 6.6, -2), DARK, M.Metal)
-	local tube = part(model, Vector3.new(4.6, 0.25, 4.2), cf * CFrame.new(0, 6.1, -2), rgb(110, 100, 255), M.Neon)
-	part(model, Vector3.new(4.4, 3.2, 4.4), cf * CFrame.new(0, 4.4, -2), blue, M.Neon, { Transparency = 0.86, CanCollide = false, CanQuery = false, CastShadow = false })
+	part(belt, Vector3.new(6.6, 0.8, 5), cf * CFrame.new(0, 6.6, -2), DARK, M.Metal)
+	local tube = part(belt, Vector3.new(4.6, 0.25, 4.2), cf * CFrame.new(0, 6.1, -2), rgb(110, 100, 255), M.Neon)
+	part(belt, Vector3.new(4.4, 3.2, 4.4), cf * CFrame.new(0, 4.4, -2), blue, M.Neon, { Transparency = 0.86, CanCollide = false, CanQuery = false, CastShadow = false })
 	local uvLight = Instance.new("PointLight")
 	uvLight.Color = blue
 	uvLight.Range = 14
@@ -767,14 +798,33 @@ function World.makePlot(root: Instance, index: number): Plot
 	billboardText(crateGui, "Title", 0, 0.5, "📦 Ramasse ici", rgb(255, 255, 255))
 	local crateLabel = billboardText(crateGui, "Count", 0.5, 0.5, "0/20 billets", rgb(130, 240, 140))
 
+	-- bureau : l'ordinateur d'un côté, la table de dessin de l'autre
+	local pc = cf * CFrame.new(Config.Computer[1], 0, Config.Computer[2])
+	local grey = rgb(38, 40, 48)
+	part(model, Vector3.new(3, 2, 0.25), pc * CFrame.new(0, 4.6, 0.7), grey)
+	local display = part(model, Vector3.new(2.7, 1.7, 0.1), pc * CFrame.new(0, 4.6, 0.54), rgb(70, 170, 150), M.Neon, { Name = "Ecran" })
+	sign(display, "BLOXIE OS", rgb(255, 249, 230), Enum.NormalId.Front)
+	part(model, Vector3.new(0.4, 0.8, 0.3), pc * CFrame.new(0, 3.4, 0.8), grey)
+	part(model, Vector3.new(1.4, 0.12, 0.9), pc * CFrame.new(0, 3.1, 0.7), grey)
+	part(model, Vector3.new(2.2, 0.12, 0.8), pc * CFrame.new(0, 3.1, -0.8), rgb(225, 228, 234)) -- clavier
+	part(model, Vector3.new(0.4, 0.15, 0.6), pc * CFrame.new(-1.5, 3.1, -0.8), rgb(225, 228, 234)) -- souris
+	part(model, Vector3.new(0.9, 2.2, 2.2), pc * CFrame.new(-0.6, 1.2, 0.2), grey) -- tour
+	part(model, Vector3.new(0.3, 0.3, 0.1), pc * CFrame.new(-0.6, 1.9, -0.92), rgb(90, 230, 120), M.Neon)
+	billboardText(billboard(display, 2, 7, 1.3, 70), "Title", 0, 1, "💻 Ordinateur", rgb(140, 240, 220))
+	local pcPrompt = prompt(display, "Utiliser", "Ordinateur", 0, 9)
+	pcPrompt.Name = "Ordinateur"
+	pcPrompt.KeyboardKeyCode = Enum.KeyCode.C
+	pcPrompt.UIOffset = Vector2.new(0, -84)
+	pcPrompt.Enabled = false
+
 	-- table de dessin à la main
 	local tableCf = cf * CFrame.new(-13, 0, 17)
-	part(model, Vector3.new(6, 0.5, 3.6), tableCf * CFrame.new(0, 2.8, 0), WOOD, M.WoodPlanks)
-	for _, x in ipairs({ -2.6, 2.6 }) do
+	part(model, Vector3.new(9, 0.5, 3.6), tableCf * CFrame.new(-1, 2.8, 0), WOOD, M.WoodPlanks)
+	for _, x in ipairs({ -5.2, 3.2 }) do
 		part(model, Vector3.new(0.5, 2.6, 3), tableCf * CFrame.new(x, 1.3, 0), WOOD, M.Wood)
 	end
-	local pad = part(model, Vector3.new(3, 0.1, 1.5), tableCf * CFrame.new(0, 3.1, 0) * CFrame.Angles(0, 0.15, 0), rgb(250, 246, 228), M.Fabric)
-	cylinder(model, 0.12, 1.6, tableCf * CFrame.new(2, 3.2, 0) * CFrame.Angles(0, 0.7, 0), rgb(225, 60, 55), nil, true)
+	local pad = part(model, Vector3.new(3, 0.1, 1.5), tableCf * CFrame.new(1, 3.1, 0) * CFrame.Angles(0, 0.15, 0), rgb(250, 246, 228), M.Fabric)
+	cylinder(model, 0.12, 1.6, tableCf * CFrame.new(2.9, 3.2, 0) * CFrame.Angles(0, 0.7, 0), rgb(225, 60, 55), nil, true)
 	billboardText(billboard(pad, 2.6, 8, 1.3, 60), "Title", 0, 1, "✏️ Dessine à la main", rgb(255, 255, 255))
 	local handPrompt = prompt(pad, "Dessiner un billet", "Table de dessin", 0, 9)
 	handPrompt.Enabled = false
@@ -793,11 +843,11 @@ function World.makePlot(root: Instance, index: number): Plot
 	repairPrompt.Enabled = false
 
 	local plot: Plot = {
-		index = index, model = model, cf = cf, base = 0, paint = 1, rebirths = 0, repairPrompt = repairPrompt, smoke = smoke, alarm = alarm, layout = {}, orders = {}, onMove = nil,
+		index = index, model = model, cf = cf, base = 0, paint = 1, rebirths = 0, belt = belt, repairAt = repairAt, repairPrompt = repairPrompt, smoke = smoke, alarm = alarm, layout = {}, orders = {}, onMove = nil,
 		printers = printers, team = team, parcels = parcels, parcelTape = tape, parcelGui = parcelGui, parcelLabel = parcelLabel, parcelPrompt = parcelPrompt,
 		shell = shellModel, front = front, screen = screen, infoPart = infoPart,
 		baseTitle = baseTitle, basePrice = basePrice, basePrompt = basePrompt, sign = signLabel, info = info, stations = {},
-		handPrompt = handPrompt, crateLabel = crateLabel, stack = stack,
+		handPrompt = handPrompt, pcPrompt = pcPrompt, crateLabel = crateLabel, stack = stack,
 	}
 	for _, line in ipairs(Config.Lines) do
 		local scf = cf
