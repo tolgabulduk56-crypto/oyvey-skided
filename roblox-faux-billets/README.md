@@ -23,6 +23,7 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Tout est livré devant ta base : récupère le colis, puis installe la machine.
 - Les imprimantes en plus se posent où tu veux ; touche R près d'une machine pour la déplacer.
 - Dès l'entrepôt : imprimeurs, magasinier et guetteurs, payés chaque minute (sinon grève).
+- Graphismes : ombres, ciel, reflets, vitres et réverbères allumés la nuit. Bouton « beaux / rapides » sur l'ordinateur ; le jeu s'allège tout seul sous 28 images par seconde.
 - L'ordinateur de ta base (touche C) sert à tout acheter, voir ton billet, tes missions et tes cadeaux.
 - Trottinette (400 $) : touche V ou bouton pour rouler, sauf pendant une descente.
 - La nuit, les ventes attirent 30 % de suspicion en moins.

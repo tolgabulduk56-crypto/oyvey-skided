@@ -359,7 +359,7 @@ end
 -- Export pour l'aperçu visuel
 local function dump(inst)
 	local o = { class = inst.ClassName, name = inst.Name, kids = {} }
-	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextWrapped", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants", "TextStrokeTransparency" } do
+	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextWrapped", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants", "TextStrokeTransparency", "Range", "Brightness", "Enabled", "CastShadow" } do
 		local ok, v = pcall(function() return (inst :: any)[k] end)
 		if ok and v ~= nil then
 			local t = roblox and typeof(v)
@@ -404,6 +404,14 @@ me = join(1)
 Players.LocalPlayer = me
 run(2)
 check(plotOf(me) ~= nil, "un entrepôt est attribué")
+-- Lune ne connaît pas les soudures : on note les écarts pour les appliquer avant une image
+local welds = {}
+for _, w in workspace:GetDescendants() do
+	if w.ClassName == "WeldConstraint" and w:FindFirstAncestor("Vivant") then
+		table.insert(welds, { a = w.Part0, b = w.Part1, gap = w.Part0.CFrame:Inverse() * w.Part1.CFrame })
+	end
+end
+check(#welds > 100, "voitures et passants soudés")
 task.spawn(load(place:GetService("StarterPlayer").StarterPlayerScripts.Main))
 local function client(seconds)
 	for _ = 1, seconds * 10 do
@@ -419,6 +427,39 @@ check(plotOf(me).presse.Anchor.ProximityPrompt.Enabled, "les boutons du proprié
 
 client(40)
 check(state().stock == 20, "la caisse s'arrête à sa capacité")
+do -- le test tourne à 10 images par seconde : le jeu doit s'alléger tout seul
+	local map, light = workspace.Carte, place:GetService("Lighting")
+	check(not map:FindFirstChild("Details") and not light.GlobalShadows, "graphismes allégés si le jeu rame")
+	for _, b in gui:GetDescendants() do
+		if b.ClassName == "TextButton" and string.find(b.Text, "Graphismes", 1, true) then
+			signal(b, "Activated"):Fire()
+		end
+	end
+	client(20)
+	check(map:FindFirstChild("Details") and light.GlobalShadows, "le choix du joueur est gardé")
+	local parts, shadows = 0, 0
+	for _, d in workspace:GetDescendants() do
+		if d:IsA("BasePart") then
+			parts += 1
+			shadows += if d.CastShadow then 1 else 0
+		end
+	end
+	print(`      {parts} pièces, {shadows} avec ombre`)
+end
+do
+	local roof = plotOf(me).Murs.Toit:GetChildren()[1]
+	local old = workspace.CurrentCamera.CFrame
+	local function look(x, y, z)
+		workspace.CurrentCamera.CFrame = roblox.CFrame.new(at(me, x, z) + roblox.Vector3.new(0, y, 0))
+		client(0.3)
+		return roof.LocalTransparencyModifier
+	end
+	go(me, at(me, 5, 0))
+	check(look(0, 20, 0) == 1 and look(0, 6, 0) == 0, "le toit s'efface si la caméra est au-dessus")
+	go(me, at(me, 0, -40))
+	check(look(0, 20, 0) == 0, "le toit est là vu de dehors")
+	workspace.CurrentCamera.CFrame = old
+end
 go(me, at(me, 0, -16))
 client(1)
 check(state().bag == 20, "marcher près de la caisse la ramasse")
@@ -849,7 +890,16 @@ if out then
 	end
 	World.setBase(World.makePlot(copies, 5), 0) -- le tout début de partie
 	snap("bases", copies)
+	for _, w in welds do
+		w.b.CFrame = w.a.CFrame * w.gap
+	end
+	local real = env.require(place:GetService("ServerScriptService").World)
+	real.setTime(100)
 	snap("monde", workspace)
+	real.setTime(Config.DAY_TIME + 120)
+	check(place:GetService("Lighting").Brightness < 1.5, "les lumières s'allument la nuit")
+	snap("nuit", workspace)
+	real.setTime(100)
 end
 
 -- Sauvegarde, départ, retour
@@ -991,6 +1041,13 @@ check(decision == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "achat no
 storeDown = false
 client(0.3)
 client(0.2)
+-- l'interface suit toujours le premier personnage, celui d'avant les reconnexions
+Players.LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(at(me, Config.Computer[1], Config.Computer[2] - 4) + Vector3.new(0, 3, 0))
+if not gui:FindFirstChild("Accueil", true).Parent.Visible then
+	signal(plotOf(me):FindFirstChild("Ordinateur", true), "Triggered"):Fire(me)
+end
+client(0.3)
+check(gui:FindFirstChild("Accueil", true).Parent.Visible, "l'ordinateur reste ouvert devant l'écran")
 check(gui:FindFirstChild("Accueil", true).Visible, "l'ordinateur s'ouvre sur l'accueil")
 snap("hud_accueil", gui)
 for _, tab in { "succes", "talents", "robux", "equipe", "fournitures" } do

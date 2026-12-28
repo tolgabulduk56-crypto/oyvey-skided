@@ -17,7 +17,11 @@ end
 local workspace = game:GetService("Workspace")
 workspace.StreamingEnabled = false
 workspace.FallenPartsDestroyHeight = -500
-game:GetService("Lighting")
+local lighting = game:GetService("Lighting")
+-- ces réglages ne peuvent pas être changés par un script en jeu
+lighting.Technology = roblox.Enum.Technology.Future
+lighting.LightingStyle = roblox.Enum.LightingStyle.Realistic
+lighting.PrioritizeLightingQuality = false -- sur un appareil lent, garder la fluidité d'abord
 game:GetService("SoundService")
 
 local shared = Instance.new("Folder")

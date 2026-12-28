@@ -750,7 +750,9 @@ local function startRaid(s: Session)
 	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if onStreet then street elseif here.Z > 0 then 16 else -16)
 	local dir = Vector3.new(side, 0, 0)
 	local car = World.policeCar()
-	car:PivotTo(CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir))
+	local start = CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir)
+	;(car.PrimaryPart :: BasePart).CFrame = start
+	car:SetAttribute("But", start)
 	car.Parent = workspace
 	if s.riding then
 		setRiding(s, false)
@@ -808,7 +810,7 @@ local function stepRaid(s: Session, dt: number)
 	end
 	if heading then
 		local eye = raid.position + Vector3.new(0, 2, 0)
-		raid.car:PivotTo(CFrame.lookAt(eye, eye + heading))
+		raid.car:SetAttribute("But", CFrame.lookAt(eye, eye + heading)) -- chaque client y glisse en douceur
 	end
 	local blink = math.floor(raid.left * 5) % 2 == 0
 	for i = 1, 2 do

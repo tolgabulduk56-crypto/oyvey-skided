@@ -172,6 +172,13 @@ for i = 1, 6 do
 	infoTexts[i] = { name = name, value = label(box, 14, 30, 190, 32, "", 20, WHITE, TITLE) }
 end
 
+local graphicsButton = make("TextButton", side, {
+	Position = UDim2.fromOffset(4, 392), Size = UDim2.fromOffset(668, 50), BackgroundColor3 = rgb(110, 196, 255), BorderSizePixel = 0,
+	Text = "", TextSize = 18, Font = TITLE, TextColor3 = INK,
+})
+corner(graphicsButton, 18)
+chunky(graphicsButton)
+
 -- Bas, centre : une seule barre avec les feuilles, l'encre, le sac et les livraisons
 local dock = frame(root, UDim2.new(0.5, 0, 1, -12), UDim2.fromOffset(560, 60), Vector2.new(0.5, 1), PANEL, 22)
 outline(dock, INK, 4)
@@ -936,7 +943,7 @@ local function updateArrow()
 	end
 end
 
-local shownCash = 0
+local shownCash = -1
 local shownTier = 0
 local giftReady = false
 local carryingPrinter = false
@@ -1367,8 +1374,17 @@ end
 -- Billets sur les convoyeurs ----------------------------------------------------
 local POOL = 6
 local VIEW_DISTANCE = 130
+local fast = false -- graphismes allégés
 type Belt = { model: Instance, cf: CFrame, tier: number, screenTier: number, bills: { any }, travel: number, shown: boolean, holos: { UIGradient } }
 local belts: { Belt } = {}
+
+-- Police et réparateur : le serveur donne un but dix fois par seconde, on y glisse à chaque image
+local movers: { Model } = {}
+local function addMover(m: Instance)
+	if m:IsA("Model") and (m.Name == "Police" or m.Name == "Reparateur") then
+		table.insert(movers, m)
+	end
+end
 
 local function addPlot(model: Instance)
 	local pc = model:FindFirstChild("Ordinateur", true)
@@ -1387,6 +1403,7 @@ local function addPlot(model: Instance)
 			watchPrompt(model, d)
 		end
 	end)
+	model.ChildAdded:Connect(addMover)
 	table.insert(belts, {
 		model = model, cf = model:GetAttribute("CF") or CFrame.new(), tier = 0, screenTier = 0, bills = {}, travel = 0, shown = false, holos = {},
 	})
@@ -1405,11 +1422,19 @@ local function makeBills(belt: Belt)
 	end
 end
 
+-- Les modèles mobiles sont soudés à leur pièce principale : une seule pièce à bouger
+local function place(m: Model, cf: CFrame)
+	local root = m.PrimaryPart
+	if root then
+		root.CFrame = cf
+	end
+end
+
 -- Employés et imprimantes en mouvement. La position de départ est notée sur le modèle lui-même.
 local function restOf(m: Model): CFrame
 	local rest = m:GetAttribute("Repos")
 	if not rest then
-		rest = m:GetPivot()
+		rest = if m.PrimaryPart then m.PrimaryPart.CFrame else m:GetPivot()
 		m:SetAttribute("Repos", rest)
 	end
 	return rest
@@ -1422,25 +1447,27 @@ local function animate(belt: Belt, time: number)
 		if m:IsA("Model") then
 			local rest = restOf(m)
 			if team and team:GetAttribute("Greve") then
-				m:PivotTo(rest)
+				place(m, rest)
 			elseif m.Name == "Imprimeur" then
 				local beat = if running then math.sin(time * 6 + i) else 0
-				m:PivotTo(rest * CFrame.Angles(-0.07 - beat * 0.07, 0, 0))
+				place(m, rest * CFrame.Angles(-0.07 - beat * 0.07, 0, 0))
 			else -- surveille à gauche et à droite
-				m:PivotTo(rest * CFrame.Angles(0, math.sin(time * 0.8 + i) * 0.7, 0))
+				place(m, rest * CFrame.Angles(0, math.sin(time * 0.8 + i) * 0.7, 0))
 			end
 		end
 	end
 	for i, m in ipairs(printers and printers:GetChildren() or {}) do
 		if m:IsA("Model") then
 			local rest = restOf(m)
-			m:PivotTo(if running then rest * CFrame.new(math.sin(time * 31 + i) * 0.04, 0, 0) else rest)
+			place(m, if running then rest * CFrame.new(math.sin(time * 31 + i) * 0.04, 0, 0) else rest)
 		end
 	end
 end
 
 local function updateBelt(belt: Belt, dt: number)
-	local near = (camera.CFrame.Position - belt.cf.Position).Magnitude < VIEW_DISTANCE
+	-- la base des autres joueurs s'anime de plus près seulement
+	local mine = belt.model:GetAttribute("Owner") == player.UserId
+	local near = (camera.CFrame.Position - belt.cf.Position).Magnitude < (if mine then VIEW_DISTANCE elseif fast then 45 else 85)
 	local tier = belt.model:GetAttribute("Tier") or 1
 	if near and #belt.bills == 0 then
 		makeBills(belt)
@@ -1497,12 +1524,12 @@ end
 
 -- Voitures et passants : un simple aller sans fin sur un trajet de 540 studs
 local alive = workspace:WaitForChild("Carte"):WaitForChild("Vivant")
-type Walker = { model: Model, route: string, way: number, side: number, start: number, speed: number, hidden: boolean }
+type Walker = { model: Model, route: string, way: number, side: number, start: number, speed: number, hidden: boolean, extra: boolean }
 local walkers: { Walker } = {}
 local function addWalker(m: Instance)
 	table.insert(walkers, {
 		model = m :: Model, route = m:GetAttribute("Route"), way = m:GetAttribute("Sens"), side = m:GetAttribute("Cote") or 1,
-		start = m:GetAttribute("Depart"), speed = m:GetAttribute("Vitesse"), hidden = false,
+		start = m:GetAttribute("Depart"), speed = m:GetAttribute("Vitesse"), hidden = false, extra = #walkers % 2 == 1,
 	} :: any)
 end
 for _, m in ipairs(alive:GetChildren()) do
@@ -1524,10 +1551,10 @@ end
 local function updateWalker(w: Walker, time: number)
 	local x = ((w.start + time * w.speed) % 540 - 270) * w.way
 	local z = laneZ(w, x)
-	if (camera.CFrame.Position - Vector3.new(x, 0, z)).Magnitude > 220 then
+	if (fast and w.extra) or (camera.CFrame.Position - Vector3.new(x, 0, z)).Magnitude > (if fast then 130 else 220) then
 		if not w.hidden then
 			w.hidden = true
-			w.model:PivotTo(CFrame.new(0, -300, 0))
+			place(w.model, CFrame.new(0, -300, 0))
 		end
 		return
 	end
@@ -1536,7 +1563,64 @@ local function updateWalker(w: Walker, time: number)
 	local walking = w.route == "trottoir"
 	local y = if walking then 4.6 + math.abs(math.sin(time * 7 + w.start)) * 0.25 else 1.75
 	local base = Vector3.new(x, y, z)
-	w.model:PivotTo(CFrame.lookAt(base, Vector3.new(ahead.X, y, ahead.Z)))
+	place(w.model, CFrame.lookAt(base, Vector3.new(ahead.X, y, ahead.Z)))
+end
+
+local function updateMovers(dt: number)
+	for i = #movers, 1, -1 do
+		local m = movers[i]
+		local goal, root = m:GetAttribute("But"), m.PrimaryPart
+		if not m.Parent then
+			table.remove(movers, i)
+		elseif goal and root then
+			local far = (root.CFrame.Position - goal.Position).Magnitude > 30
+			root.CFrame = if far then goal else root.CFrame:Lerp(goal, 1 - math.exp(-dt * 12))
+		end
+	end
+end
+workspace.ChildAdded:Connect(addMover)
+for _, m in ipairs(workspace:GetChildren()) do
+	addMover(m)
+end
+
+-- Graphismes : complets, ou allégés pour les appareils lents
+local Lighting = game:GetService("Lighting")
+local map = workspace:WaitForChild("Carte")
+local details = map:WaitForChild("Details")
+local chosen = false -- le joueur a choisi lui-même
+local function setFast(on: boolean)
+	fast = on
+	Lighting.GlobalShadows = not on
+	for _, e in ipairs(Lighting:GetChildren()) do
+		if e:IsA("PostEffect") and not e:IsA("ColorCorrectionEffect") then
+			e.Enabled = not on
+		end
+	end
+	details.Parent = if on then nil else map
+	graphicsButton.Text = if on then "⚡ Graphismes : rapides" else "✨ Graphismes : beaux"
+end
+setFast(false)
+graphicsButton.Activated:Connect(function()
+	chosen = true
+	setFast(not fast)
+	play(click, 1.1)
+end)
+-- Sous 28 images par seconde deux mesures de suite, on allège tout seul
+local frames, measured, slow = 0, 0, 0
+local function watchSpeed(dt: number)
+	if chosen or fast or dt > 1 then
+		return
+	end
+	frames += 1
+	measured += dt
+	if measured >= 6 then
+		slow = if frames / measured < 28 then slow + 1 else 0
+		frames, measured = 0, 0
+		if slow >= 2 then
+			setFast(true)
+			toast("⚡ Graphismes allégés pour plus de fluidité", GOLD)
+		end
+	end
 end
 
 local coin = workspace:WaitForChild("Carte"):WaitForChild("Coin")
@@ -1552,11 +1636,33 @@ local function shimmer(gradients: { UIGradient })
 		g.Rotation = 45 + math.sin(clock * 0.8 + i) * 40
 	end
 end
-RunService.RenderStepped:Connect(function(dt: number)
-	clock += dt
+-- Toit effacé quand on est dedans et que la caméra passe au-dessus
+local function updateRoof(belt: Belt)
+	local level = belt.model:GetAttribute("Niveau")
+	local shell = belt.model:FindFirstChild("Murs")
+	local roof = shell and shell:FindFirstChild("Toit")
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not level or not roof or not hrp then
+		return
+	end
+	local info = Config.Bases[level + 1]
+	local here = belt.cf:PointToObjectSpace(hrp.CFrame.Position)
+	local eye = belt.cf:PointToObjectSpace(camera.CFrame.Position)
+	local inside = math.abs(here.X) < info.half + 1 and here.Z > -26 and here.Z < info.back + 1
+	local value = if inside and eye.Y > info.height - 1 then 1 else 0
+	for _, d in ipairs(roof:GetChildren()) do
+		(d :: BasePart).LocalTransparencyModifier = value
+	end
+end
+
+local textAt = 0
+local function updateTexts()
+	for _, belt in ipairs(belts) do
+		updateRoof(belt)
+	end
 	local s = state
 	if s then
-		updatePlacing(s, plotFrame(s.plot))
 		if #s.orders == 0 then
 			truckTime.Text = "rien en route"
 		else
@@ -1577,9 +1683,31 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if shop.Visible and (s.raid or not atComputer()) then
 			toggleShop(false)
 		end
+	end
+	if phone.Visible then
+		for _, card in ipairs(offerCards) do
+			if card.frame.Visible then
+				card.time.Text = "⏱ " .. clockText(card.ends)
+			end
+		end
+	end
+end
+RunService.RenderStepped:Connect(function(dt: number)
+	clock += dt
+	watchSpeed(dt)
+	-- textes : dix fois par seconde suffisent
+	if clock >= textAt then
+		textAt = clock + 0.1
+		updateTexts()
+	end
+	local s = state
+	if s then
+		updatePlacing(s, plotFrame(s.plot))
 		local gap = s.cash - shownCash
-		shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
-		cashText.Text = Config.money(shownCash + 0.5)
+		if gap ~= 0 then
+			shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
+			cashText.Text = Config.money(shownCash + 0.5)
+		end
 		if s.raid then
 			local blue = math.floor(clock * 4) % 2 == 0
 			for _, edge in ipairs(raidEdges) do
@@ -1592,23 +1720,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
-	if phone.Visible then
-		for _, card in ipairs(offerCards) do
-			if card.frame.Visible then
-				card.time.Text = "⏱ " .. clockText(card.ends)
-			end
-		end
-	end
 	updateArrow()
 	local time = workspace:GetServerTimeNow() % 100000
 	for _, w in ipairs(walkers) do
 		updateWalker(w, time)
 	end
-	shimmer(cardHolos)
+	updateMovers(dt)
+	if shop.Visible then
+		shimmer(cardHolos)
+	end
 	shimmer(revealHolos)
 	for _, belt in ipairs(belts) do
 		updateBelt(belt, dt)
-		if belt.shown then
+		if belt.shown and not fast then
 			shimmer(belt.holos)
 		end
 	end

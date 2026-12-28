@@ -24,6 +24,10 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, 
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material or M.SmoothPlastic
+	p.CanTouch = false -- aucun script n'utilise Touched
+	-- les petites pièces, le néon et le verre ne projettent pas d'ombre : beaucoup de calcul en moins
+	local thin = size.X + size.Y + size.Z - math.max(size.X, size.Y, size.Z) - math.min(size.X, size.Y, size.Z)
+	p.CastShadow = thin >= 1 and p.Material ~= M.Neon and p.Material ~= M.Glass
 	if props then
 		for k, v in pairs(props) do
 			(p :: any)[k] = v
@@ -45,6 +49,8 @@ local function sign(target: BasePart, str: string, color: Color3, face: Enum.Nor
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0.4
+	gui.MaxDistance = 260
 	gui.Parent = target
 	local label = Instance.new("TextLabel")
 	label.Name = "Label"
@@ -86,14 +92,63 @@ local function billboardText(gui: BillboardGui, name: string, y: number, h: numb
 	return t
 end
 
+local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, props: Props?): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Anchored = true
+	w.CanTouch = false
+	w.Size = size
+	w.CFrame = cf
+	w.Color = color
+	w.Material = material or M.SmoothPlastic
+	if props then
+		for k, v in pairs(props) do
+			(w :: any)[k] = v
+		end
+	end
+	w.Parent = parent
+	return w
+end
+
+-- Soude un modèle à sa pièce principale : bouger une seule pièce déplace tout
+local function rig(m: Model, root: BasePart): Model
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= root then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = root
+			weld.Part1 = d
+			weld.Parent = d
+			d.CanCollide = false
+			d.Massless = true
+			d.Anchored = false
+		end
+	end
+	m.PrimaryPart = root
+	return m
+end
+
+local HAIR = { rgb(60, 42, 32), rgb(30, 28, 30), rgb(150, 96, 50), rgb(214, 170, 90), rgb(120, 60, 40) }
+local function roundHead(p: Part, scale: number)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = Vector3.new(scale, scale, scale)
+	mesh.Parent = p
+end
+
 local function person(parent: Instance, cf: CFrame, shirt: Color3, pants: Color3): Part
 	local skin = rgb(245, 205, 160)
-	part(parent, Vector3.new(0.95, 2, 0.95), cf * CFrame.new(-0.5, 1, 0), pants)
-	part(parent, Vector3.new(0.95, 2, 0.95), cf * CFrame.new(0.5, 1, 0), pants)
-	part(parent, Vector3.new(2, 2, 1), cf * CFrame.new(0, 3, 0), shirt)
-	part(parent, Vector3.new(0.95, 2, 0.95), cf * CFrame.new(-1.5, 3, 0), skin)
-	part(parent, Vector3.new(0.95, 2, 0.95), cf * CFrame.new(1.5, 3, 0), skin)
-	local head = part(parent, Vector3.new(1.3, 1.2, 1.3), cf * CFrame.new(0, 4.6, 0), skin, nil, { Name = "Head" })
+	local shoes, dark = rgb(44, 42, 48), shirt:Lerp(rgb(20, 20, 30), 0.25)
+	for _, x in ipairs({ -1, 1 }) do
+		part(parent, Vector3.new(0.95, 1.7, 0.95), cf * CFrame.new(x * 0.5, 1.15, 0), pants, M.Fabric)
+		part(parent, Vector3.new(0.98, 0.35, 1.25), cf * CFrame.new(x * 0.5, 0.18, -0.12), shoes)
+		part(parent, Vector3.new(0.9, 1.45, 0.95), cf * CFrame.new(x * 1.48, 3.28, 0), dark, M.Fabric)
+		part(parent, Vector3.new(0.82, 0.55, 0.85), cf * CFrame.new(x * 1.48, 2.28, 0), skin)
+	end
+	part(parent, Vector3.new(2, 2, 1), cf * CFrame.new(0, 3, 0), shirt, M.Fabric, { Name = "Torse" })
+	part(parent, Vector3.new(2.04, 0.25, 1.04), cf * CFrame.new(0, 2.08, 0), shoes)
+	local head = part(parent, Vector3.new(2, 1, 1), cf * CFrame.new(0, 4.6, 0), skin, nil, { Name = "Head" })
+	roundHead(head, 1.25)
+	local hair = part(parent, Vector3.new(2, 1, 1), cf * CFrame.new(0, 4.75, 0.11), HAIR[math.floor(shirt.R * 97 + shirt.B * 31) % #HAIR + 1], nil, { Name = "Cheveux" })
+	roundHead(hair, 1.29)
 	local face = Instance.new("Decal")
 	face.Texture = "rbxasset://textures/face.png"
 	face.Face = Enum.NormalId.Front
@@ -115,6 +170,26 @@ end
 local METAL = rgb(120, 126, 138)
 local DARK = rgb(52, 56, 68)
 local WOOD = rgb(150, 104, 66)
+
+-- Vitres et réverbères : éteints le jour, allumés la nuit
+local isNight = false
+local cityWindows: { Part } = {}
+local streetLights: { PointLight } = {}
+local allPlots: { any } = {}
+local function setWindow(p: Part, night: boolean)
+	p.Material = if night then M.Neon else M.Glass
+	p.Color = if night then rgb(255, 214, 140) else rgb(128, 178, 208)
+	p.Reflectance = if night then 0 else 0.12
+end
+local function window(parent: Instance, size: Vector3, cf: CFrame): Part
+	local p = part(parent, size, cf, DARK, M.Glass, { Name = "Vitre", CastShadow = false })
+	setWindow(p, isNight)
+	return p
+end
+-- Petits décors sans collision, retirés par le client en mode rapide
+local details = Instance.new("Folder")
+details.Name = "Details"
+local DECOR = { CanCollide = false, CanQuery = false }
 
 -- Machines : le modèle change à chaque niveau. cf = centre au sol, l'avant regarde -Z.
 local gear: { [string]: (Instance, CFrame, number, Color3) -> () } = {}
@@ -335,16 +410,6 @@ function World.setGear(plot: Plot, id: string, level: number)
 	end
 end
 
-local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material)
-	local w = Instance.new("WedgePart")
-	w.Anchored = true
-	w.Size = size
-	w.CFrame = cf
-	w.Color = color
-	w.Material = material
-	w.Parent = parent
-end
-
 -- Sol, quatre murs avec une entrée de 22 studs, et bordures
 local function walls(m: Instance, cf: CFrame, half: number, back: number, h: number, color: Color3, material: Enum.Material, floor: Color3, floorMaterial: Enum.Material, trim: Color3)
 	local depth, mid = back + 24, (back - 24) / 2
@@ -357,18 +422,54 @@ local function walls(m: Instance, cf: CFrame, half: number, back: number, h: num
 		part(m, Vector3.new(1.8, 1, depth), cf * CFrame.new(x * half, h + 0.4, mid), trim, M.Metal)
 	end
 	part(m, Vector3.new(half * 2 + 1.6, 1, 1.8), cf * CFrame.new(0, h + 0.4, back), trim, M.Metal)
+	-- plinthes et piliers d'angle
+	part(m, Vector3.new(half * 2 - 1, 0.9, 0.3), cf * CFrame.new(0, 0.5, back - 0.6), trim, nil, DECOR)
+	for _, x in ipairs({ -1, 1 }) do
+		part(m, Vector3.new(0.3, 0.9, depth - 1), cf * CFrame.new(x * (half - 0.6), 0.5, mid), trim, nil, DECOR)
+		part(m, Vector3.new(1.8, h, 1.8), cf * CFrame.new(x * half, h / 2, back), trim, M.Metal)
+		part(m, Vector3.new(1.4, h, 1.4), cf * CFrame.new(x * 11, h / 2, -24), trim, M.Metal)
+	end
 end
 
-local function lamp(m: Instance, cf: CFrame, size: Vector3, color: Color3)
+local function lamp(m: Instance, cf: CFrame, size: Vector3, color: Color3, range: number?)
 	local l = part(m, size, cf, color, M.Neon)
+	if range == 0 then
+		return
+	end
 	local light = Instance.new("PointLight")
-	light.Range = 34
-	light.Brightness = 0.8
+	light.Range = range or 34
+	light.Brightness = 1.3
 	light.Color = color
 	light.Parent = l
 end
 
 local shells: { (Instance, CFrame, number, number, number) -> () } = {}
+
+-- Toits. Sans collision : le client les efface quand le joueur est dedans et sa caméra au-dessus.
+-- Sans ombre non plus : l'intérieur reste clair, que le toit soit affiché ou non.
+local ROOF = { CanCollide = false, CastShadow = false }
+local function roofOf(m: Instance): Model
+	local roof = Instance.new("Model")
+	roof.Name = "Toit"
+	roof.Parent = m
+	return roof
+end
+-- Toit à deux pentes, avec les pignons qui ferment l'avant et l'arrière
+local function gable(m: Instance, cf: CFrame, half: number, h: number, back: number, rise: number, wall: Color3, wallMaterial: Enum.Material, color: Color3, material: Enum.Material): Model
+	local roof = roofOf(m)
+	local slope = math.atan2(rise, half)
+	local length = half / math.cos(slope) + 2.4
+	for _, x in ipairs({ -1, 1 }) do
+		for _, z in ipairs({ -24, back }) do
+			wedge(m, Vector3.new(1, rise, half), cf * CFrame.new(x * half / 2, h + rise / 2, z) * CFrame.Angles(0, math.rad(-90 * x), 0), wall, wallMaterial, { Name = "Mur", CanCollide = false })
+		end
+		local tilt = cf * CFrame.new(x * (half / 2 + 0.6), h + rise / 2 + 0.4, (back - 24) / 2) * CFrame.Angles(0, 0, -x * slope)
+		part(roof, Vector3.new(length, 0.8, back + 27.4), tilt, color, material, ROOF)
+		part(roof, Vector3.new(0.6, 0.7, back + 27.6), tilt * CFrame.new(x * length / 2, -0.3, 0), rgb(236, 236, 232), M.Metal, ROOF) -- gouttière
+	end
+	part(roof, Vector3.new(1.6, 0.6, back + 27.6), cf * CFrame.new(0, h + rise + 0.7, (back - 24) / 2), color:Lerp(rgb(30, 30, 40), 0.3), M.Metal, ROOF)
+	return roof
+end
 
 -- Aménagement commun aux deux grandes bases : postes, étagères, bureau vitré, palettes, chariot
 local function hall(m: Instance, cf: CFrame, half: number, h: number, back: number, accent: Color3, metal: Color3)
@@ -421,6 +522,14 @@ local function hall(m: Instance, cf: CFrame, half: number, h: number, back: numb
 			cylinder(m, 0.8, 0.6, f * CFrame.new(x * 1.1, 0.8, z) * CFrame.Angles(0, 0, math.rad(90)), rgb(28, 28, 32), M.Rubber)
 		end
 	end
+	-- contreforts et corniche à l'extérieur, pour casser les grands murs
+	for _, x in ipairs({ -1, 1 }) do
+		for _, z in ipairs({ -10, 8, 26, 44, 62 }) do
+			part(m, Vector3.new(1, h, 2), cf * CFrame.new(x * (half + 0.9), h / 2, z), metal:Lerp(rgb(40, 42, 52), 0.55), M.Metal)
+		end
+		part(m, Vector3.new(0.7, 1.4, back + 22), cf * CFrame.new(x * (half + 0.8), h * 0.62, (back - 24) / 2), accent, nil, DECOR)
+		part(m, Vector3.new(0.9, 2.4, back + 22), cf * CFrame.new(x * (half + 0.8), 1.2, (back - 24) / 2), rgb(70, 74, 86), M.Concrete, DECOR)
+	end
 	-- câbles qui tiennent les écrans au-dessus de la presse
 	for _, x in ipairs({ -19, -7, 5, 17 }) do
 		part(m, Vector3.new(0.2, h - 15, 0.2), cf * CFrame.new(x, (h + 15) / 2, 23.2), rgb(50, 52, 60), M.Metal)
@@ -439,23 +548,25 @@ shells[1] = function(m, cf, half, h, back)
 		cylinder(m, 1.5, 0.9, cf * CFrame.new(half - 3, 0.55 + i * 0.9, -21), rgb(32, 32, 36), M.Rubber)
 	end
 	part(m, Vector3.new(4, 0.3, 1.4), cf * CFrame.new(-half + 3, 6, 22.6), WOOD, M.WoodPlanks)
-	lamp(m, cf * CFrame.new(0, h - 0.8, 4), Vector3.new(6, 0.3, 0.6), rgb(255, 214, 150))
+	for _, z in ipairs({ -10, 4, 17 }) do
+		lamp(m, cf * CFrame.new(0, h - 0.8, z), Vector3.new(6, 0.3, 0.6), rgb(255, 222, 170), if z == 4 then 40 else 0)
+	end
 	part(m, Vector3.new(half * 2, 0.6, 0.6), cf * CFrame.new(0, h - 0.3, 4), rgb(96, 84, 78), M.Metal)
 	part(m, Vector3.new(22, 0.3, 8), cf * CFrame.new(0, -0.1, -28), rgb(128, 128, 130), M.Concrete)
+	local roof = gable(m, cf, half, h, back, 5, rust, M.CorrodedMetal, rgb(112, 104, 104), M.CorrodedMetal)
+	cylinder(roof, 0.9, 4, cf * CFrame.new(12, h + 4, 12), METAL, M.Metal).CanCollide = false
+	cylinder(roof, 1.4, 0.5, cf * CFrame.new(12, h + 6.2, 12), DARK, M.Metal).CanCollide = false
 end
 
 -- Maison : façade claire à pignon, fenêtres, parquet, tapis, jardin
 shells[2] = function(m, cf, half, h, back)
 	local cream, roof, white = rgb(240, 222, 188), rgb(172, 70, 56), rgb(250, 250, 250)
-	walls(m, cf, half, back, h, cream, M.SmoothPlastic, rgb(178, 128, 82), M.WoodPlanks, roof)
+	walls(m, cf, half, back, h, cream, M.Plaster, rgb(178, 128, 82), M.WoodPlanks, roof)
 	for _, x in ipairs({ -1, 1 }) do
-		wedge(m, Vector3.new(1, 11, half), cf * CFrame.new(x * half / 2, h + 5.5, -24) * CFrame.Angles(0, math.rad(-90 * x), 0), cream, M.SmoothPlastic)
-		local slope = math.atan2(11, half)
-		part(m, Vector3.new(half / math.cos(slope) + 2.4, 1, 3.4), cf * CFrame.new(x * (half / 2 + 0.6), h + 5.9, -24.2) * CFrame.Angles(0, 0, -x * slope), roof, M.Slate)
 		-- fenêtre de façade avec bac à fleurs
 		local wx = x * (11 + (half - 11) / 2)
 		part(m, Vector3.new(7, 5, 0.4), cf * CFrame.new(wx, 6, -24.6), white)
-		part(m, Vector3.new(6, 4, 0.5), cf * CFrame.new(wx, 6, -24.7), rgb(255, 232, 160), M.Neon)
+		window(m, Vector3.new(6, 4, 0.5), cf * CFrame.new(wx, 6, -24.7))
 		part(m, Vector3.new(0.3, 4, 0.6), cf * CFrame.new(wx, 6, -24.8), white)
 		part(m, Vector3.new(7, 0.9, 1.4), cf * CFrame.new(wx, 3, -25.2), WOOD, M.Wood)
 		for i = -2, 2 do
@@ -464,17 +575,18 @@ shells[2] = function(m, cf, half, h, back)
 		-- fenêtres intérieures sur les côtés
 		for _, z in ipairs({ -9, 14 }) do
 			part(m, Vector3.new(1.3, 4.4, 5.4), cf * CFrame.new(x * half, 8.6, z), white)
-			part(m, Vector3.new(1.5, 3.6, 4.6), cf * CFrame.new(x * half, 8.6, z), rgb(170, 220, 245), M.Neon)
+			window(m, Vector3.new(1.5, 3.6, 4.6), cf * CFrame.new(x * half, 8.6, z))
 		end
 		for i = 0, 3 do -- clôture
 			part(m, Vector3.new(0.7, 2.6, 0.4), cf * CFrame.new(x * (18.4 + i * 1.9), 1, -31), white)
 		end
 		part(m, Vector3.new(7.4, 0.4, 0.3), cf * CFrame.new(x * 21.2, 1.6, -31), white)
 	end
+	gable(m, cf, half, h, back, 11, cream, M.Plaster, roof, M.ClayRoofTiles)
 	cylinder(m, 1.7, 0.3, cf * CFrame.new(0, h + 5.6, -24.6) * CFrame.Angles(0, math.rad(90), 0), rgb(255, 232, 160), M.Neon, true)
 	part(m, Vector3.new(4, 9, 4), cf * CFrame.new(half - 4, h + 4, 21), rgb(150, 82, 66), M.Brick)
-	part(m, Vector3.new(15, 0.05, 9), cf * CFrame.new(0, 0.12, -17), rgb(150, 50, 70), M.Fabric, { CanCollide = false })
-	part(m, Vector3.new(13.6, 0.05, 7.6), cf * CFrame.new(0, 0.15, -17), rgb(232, 196, 130), M.Fabric, { CanCollide = false })
+	part(m, Vector3.new(15, 0.05, 9), cf * CFrame.new(0, 0.12, -17), rgb(150, 50, 70), M.Carpet, { CanCollide = false })
+	part(m, Vector3.new(13.6, 0.05, 7.6), cf * CFrame.new(0, 0.15, -17), rgb(232, 196, 130), M.Carpet, { CanCollide = false })
 	for _, z in ipairs({ -8, 8 }) do
 		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), WOOD, M.Wood)
 		lamp(m, cf * CFrame.new(0, h - 1, z), Vector3.new(1.8, 1.8, 1.8), rgb(255, 226, 180))
@@ -489,7 +601,7 @@ shells[3] = function(m, cf, half, h, back)
 	for _, z in ipairs({ -8, 14, 36, 58 }) do
 		part(m, Vector3.new(half * 2, 1.2, 1.2), cf * CFrame.new(0, h + 0.2, z), trim, M.Metal)
 		for _, x in ipairs({ -22, 0, 22 }) do
-			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(8, 0.4, 1.4), rgb(255, 226, 180))
+			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(8, 0.4, 1.4), rgb(255, 226, 180), if x == 0 then 0 else 44) -- deux lumières par rangée suffisent
 		end
 		for _, x in ipairs({ -1, 1 }) do -- poteaux
 			part(m, Vector3.new(1.6, h, 1.6), cf * CFrame.new(x * (half - 0.8), h / 2, z), trim, M.Metal)
@@ -503,7 +615,7 @@ shells[3] = function(m, cf, half, h, back)
 		end
 		part(m, Vector3.new(15.4, 1, 1.6), cf * CFrame.new(x * 28, 11.6, -25), rgb(250, 205, 70), M.Metal)
 		for i = -1, 1 do
-			part(m, Vector3.new(6, 3.4, 0.5), cf * CFrame.new(x * 28 + i * 7.4, 18, -24.6), rgb(255, 232, 160), M.Neon)
+			window(m, Vector3.new(6, 3.4, 0.5), cf * CFrame.new(x * 28 + i * 7.4, 18, -24.6))
 		end
 		part(m, Vector3.new(0.5, 0.05, 48), cf * CFrame.new(x * 5, 0.12, 44), rgb(250, 205, 70), nil, { CanCollide = false })
 		-- cheminées
@@ -511,6 +623,17 @@ shells[3] = function(m, cf, half, h, back)
 	end
 	for _, x in ipairs({ -8, 8 }) do
 		part(m, Vector3.new(0.5, 0.05, 40), cf * CFrame.new(x, 0.12, -3), rgb(250, 205, 70), nil, { CanCollide = false })
+	end
+	-- toit d'usine en dents de scie, une verrière par dent
+	local roof = roofOf(m)
+	local deep = (back + 24) / 5
+	for i = 0, 4 do
+		local tooth = cf * CFrame.new(0, h + 4.4, -24 + deep * (i + 0.5)) * CFrame.Angles(0, math.pi, 0)
+		wedge(roof, Vector3.new(half * 2 + 1.4, 7, deep), tooth, rgb(98, 104, 118), M.Metal, ROOF)
+		window(roof, Vector3.new(half * 2 - 4, 4.6, 0.3), tooth * CFrame.new(0, 0.2, deep / 2 + 0.1)).CanCollide = false
+		for x = -2, 2 do
+			part(roof, Vector3.new(0.6, 5.2, 0.6), tooth * CFrame.new(x * 17, 0.2, deep / 2 + 0.1), trim, M.Metal, ROOF)
+		end
 	end
 	for i, p in ipairs({ { -18, -21 }, { -15.4, -21 }, { 18, -21 } }) do
 		part(m, Vector3.new(2.4, 2.4, 2.4), cf * CFrame.new(p[1], 1.3, p[2]) * CFrame.Angles(0, i * 0.2, 0), WOOD, M.WoodPlanks)
@@ -538,9 +661,22 @@ shells[4] = function(m, cf, half, h, back)
 	for _, z in ipairs({ -8, 14, 36, 58 }) do
 		part(m, Vector3.new(half * 2, 1.2, 1.2), cf * CFrame.new(0, h + 0.2, z), rgb(28, 30, 42), M.Metal)
 		for _, x in ipairs({ -22, 0, 22 }) do
-			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(9, 0.4, 1.2), rgb(180, 225, 255))
+			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(9, 0.4, 1.2), rgb(180, 225, 255), if x == 0 then 0 else 44) -- deux lumières par rangée suffisent
 		end
 	end
+	-- toit blindé : bord lumineux, piste d'hélicoptère et ventilations
+	local roof = roofOf(m)
+	local mid = (back - 24) / 2
+	part(roof, Vector3.new(half * 2 + 2, 0.9, back + 26), cf * CFrame.new(0, h + 1.4, mid), rgb(36, 40, 56), M.DiamondPlate, ROOF)
+	for _, x in ipairs({ -1, 1 }) do
+		part(roof, Vector3.new(0.4, 0.4, back + 26), cf * CFrame.new(x * (half + 1), h + 1.9, mid), cyan, M.Neon, ROOF)
+		part(roof, Vector3.new(half * 2 + 2, 0.4, 0.4), cf * CFrame.new(0, h + 1.9, mid + x * (back + 26) / 2), cyan, M.Neon, ROOF)
+		part(roof, Vector3.new(6, 3, 8), cf * CFrame.new(x * 26, h + 3.3, 48), METAL, M.Metal, ROOF)
+		part(roof, Vector3.new(1, 0.1, 9), cf * CFrame.new(x * 2.6, h + 2.05, 10), rgb(245, 245, 250), nil, ROOF)
+	end
+	cylinder(roof, 13, 0.1, cf * CFrame.new(0, h + 1.9, 10), rgb(250, 205, 70), M.Metal).CanCollide = false
+	cylinder(roof, 12, 0.1, cf * CFrame.new(0, h + 1.95, 10), rgb(52, 58, 78), M.Metal).CanCollide = false
+	part(roof, Vector3.new(4.4, 0.1, 1), cf * CFrame.new(0, h + 2.05, 10), rgb(245, 245, 250), nil, ROOF)
 	-- antenne radar
 	local dish = cf * CFrame.new(half - 6, h + 4, back - 4)
 	cylinder(m, 0.5, 8, dish, METAL, M.Metal)
@@ -553,6 +689,7 @@ function World.setBase(plot: Plot, level: number)
 	local info = Config.Bases[level + 1]
 	local h, half = info.height, info.half
 	plot.base = level
+	plot.model:SetAttribute("Niveau", level)
 	plot.shell:ClearAllChildren()
 	shells[level + 1](plot.shell, plot.cf, half, h, info.back)
 	local paint = Config.Paints[plot.paint].color
@@ -615,6 +752,7 @@ function World.setPrinters(plot: Plot, count: number)
 					plot.onMove(player, "imp" .. i)
 				end
 			end)
+			rig(m, body)
 			m.Parent = plot.printers
 		end
 	end
@@ -632,6 +770,7 @@ function World.setTeam(plot: Plot, levels: Config.Levels)
 		part(m, Vector3.new(1.5, 0.4, 1.5), head.CFrame * CFrame.new(0, 0.7, 0), if job == "Imprimeur" then rgb(250, 200, 60) else shirt)
 		local g = billboard(head, 1.7, 6, 1, 45)
 		billboardText(g, "Title", 0, 1, if strike then "💤 Pas payé !" else job, if strike then rgb(255, 140, 120) else rgb(255, 255, 255))
+		rig(m, m:FindFirstChild("Torse") :: Part)
 		m.Parent = plot.team
 	end
 	for i = 1, math.min(levels.imprimeurs, #Config.Desks) do
@@ -665,10 +804,9 @@ function World.fixer(plot: Plot): Model
 	part(m, Vector3.new(1.3, 0.15, 0.8), head.CFrame * CFrame.new(0, 0.6, -1), rgb(250, 130, 40))
 	part(m, Vector3.new(0.7, 1, 1.8), cf * CFrame.new(2, 1.6, 0), rgb(210, 50, 50), M.Metal)
 	billboardText(billboard(head, 1.9, 7, 1.1, 90), "Title", 0, 1, "🔧 Réparateur", rgb(255, 200, 120))
-	for _, d in ipairs(m:GetChildren()) do
-		(d :: Part).CanCollide = false
-	end
-	m.PrimaryPart = head
+	head.CanCollide = false
+	rig(m, head)
+	head.CFrame = plot.cf * CFrame.new(5.2, 4.7, -36) -- son point de départ, dans la rue
 	m.Parent = plot.model
 	return m
 end
@@ -679,7 +817,8 @@ function World.moveFixer(plot: Plot, m: Model, way: number, leaving: boolean, ti
 	local step = if walking then math.abs(math.sin(time * 9)) * 0.25 else 0
 	local goal = if plot.stations.presse.level == 0 then -4 else 7
 	local z = -36 + way * (goal + 36)
-	m:PivotTo(plot.cf * CFrame.new(5.2, 4.7 + step, z) * CFrame.Angles(if way == 1 then -0.12 + math.sin(time * 10) * 0.08 else 0, if leaving then 0 else math.pi, 0))
+	-- le client glisse vers ce but à chaque image (voir Main.client)
+	m:SetAttribute("But", plot.cf * CFrame.new(5.2, 4.7 + step, z) * CFrame.Angles(if way == 1 then -0.12 + math.sin(time * 10) * 0.08 else 0, if leaving then 0 else math.pi, 0))
 end
 
 function World.setBroken(plot: Plot, broken: boolean)
@@ -934,15 +1073,26 @@ local function buildBuyer(root: Instance, index: number, buyer): Buyer
 		playground(model, cf)
 	else
 		local h = 10 + index * 2
-		part(model, Vector3.new(20, h, 12), cf * CFrame.new(0, h / 2, 8), wall, if index <= 2 then M.WoodPlanks else M.Concrete)
+		part(model, Vector3.new(20, h, 12), cf * CFrame.new(0, h / 2, 8), wall, if index <= 2 then M.WoodPlanks else M.Plaster)
 		part(model, Vector3.new(21.4, 1, 13.4), cf * CFrame.new(0, h + 0.5, 8), buyer.color, M.Metal)
-		part(model, Vector3.new(4, 6.6, 0.4), cf * CFrame.new(0, 3.3, 1.9), rgb(60, 48, 44), M.Wood)
-		for _, x in ipairs({ -6.4, 6.4 }) do
-			part(model, Vector3.new(4.6, 3.6, 0.4), cf * CFrame.new(x, 4, 1.9), rgb(255, 232, 160), M.Neon)
-			part(model, Vector3.new(5.4, 0.4, 0.8), cf * CFrame.new(x, 2, 1.7), rgb(240, 240, 240))
+		part(model, Vector3.new(20.6, 0.5, 12.6), cf * CFrame.new(0, h - 0.6, 8), rgb(245, 242, 234), M.Limestone)
+		part(model, Vector3.new(5, 7.2, 0.3), cf * CFrame.new(0, 3.6, 1.95), rgb(245, 242, 234), M.Limestone)
+		part(model, Vector3.new(4, 6.6, 0.4), cf * CFrame.new(0, 3.3, 1.8), rgb(60, 48, 44), M.Wood)
+		part(details, Vector3.new(0.3, 0.3, 0.3), cf * CFrame.new(1.4, 3.2, 1.5), rgb(255, 206, 90), M.Metal, { Shape = Enum.PartType.Ball, CanCollide = false })
+		for _, x in ipairs({ -1, 1 }) do
+			part(model, Vector3.new(1.4, h, 0.6), cf * CFrame.new(x * 9.4, h / 2, 1.8), wall:Lerp(rgb(60, 50, 50), 0.25), M.Limestone)
+			part(model, Vector3.new(6.2, 1.6, 0.5), cf * CFrame.new(x * 5.9, 0.8, 1.85), wall:Lerp(rgb(60, 50, 50), 0.35), M.Brick)
+			part(model, Vector3.new(5.2, 4.2, 0.4), cf * CFrame.new(x * 5.9, 4, 1.95), rgb(245, 242, 234))
+			window(model, Vector3.new(4.6, 3.6, 0.4), cf * CFrame.new(x * 5.9, 4, 1.85))
+			part(details, Vector3.new(0.2, 3.6, 0.5), cf * CFrame.new(x * 5.9, 4, 1.8), rgb(245, 242, 234), nil, DECOR)
+			-- bac à fleurs
+			part(model, Vector3.new(3.4, 1, 1.2), cf * CFrame.new(x * 6.2, 0.6, 0.4), rgb(176, 104, 74), M.Brick)
+			for i = -1, 1 do
+				part(details, Vector3.new(1.3, 1.3, 1.3), cf * CFrame.new(x * 6.2 + i, 1.4, 0.4), if i == 0 then buyer.color else rgb(96, 160, 84), if i == 0 then nil else M.LeafyGrass, { Shape = Enum.PartType.Ball, CanCollide = false })
+			end
 		end
 		for i = -4, 4 do -- store rayé
-			part(model, Vector3.new(2.2, 0.3, 3.4), cf * CFrame.new(i * 2.2, 7.2, 0.6) * CFrame.Angles(math.rad(-18), 0, 0), if i % 2 == 0 then buyer.color else rgb(250, 250, 250))
+			part(model, Vector3.new(2.2, 0.3, 3.4), cf * CFrame.new(i * 2.2, 7.2, 0.6) * CFrame.Angles(math.rad(-18), 0, 0), if i % 2 == 0 then buyer.color else rgb(250, 250, 250), M.Fabric)
 		end
 	end
 	if index == 5 then
@@ -968,10 +1118,19 @@ local function buildBuyer(root: Instance, index: number, buyer): Buyer
 	return { prompt = p, position = (cf * CFrame.new(0, 0, -5)).Position, label = multLabel, beacon = beacon }
 end
 
+-- Arbre : tronc évasé et feuillage en plusieurs boules, chacun un peu différent
 local function tree(root: Instance, x: number, z: number, s: number)
-	cylinder(root, 0.8 * s, 7 * s, CFrame.new(x, 3.5 * s, z), rgb(110, 78, 54), M.Wood)
-	part(root, Vector3.new(8, 7, 8) * s, CFrame.new(x, 9 * s, z), rgb(88, 158, 84), M.Grass, { Shape = Enum.PartType.Ball })
-	part(root, Vector3.new(5.6, 5, 5.6) * s, CFrame.new(x + 1.4 * s, 12.4 * s, z), rgb(110, 180, 96), M.Grass, { Shape = Enum.PartType.Ball })
+	local r = (math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1
+	s *= 0.9 + r * 0.25
+	local turn = CFrame.new(x, 0, z) * CFrame.Angles(0, r * 6.28, 0)
+	local leaf = rgb(82, 138, 66):Lerp(rgb(140, 170, 74), r)
+	cylinder(root, 0.6 * s, 7.4 * s, turn * CFrame.new(0, 3.7 * s, 0), rgb(110, 78, 54), M.Wood)
+	cylinder(root, 0.95 * s, 1.2 * s, turn * CFrame.new(0, 0.6 * s, 0), rgb(98, 68, 48), M.Wood)
+	local ball = { Shape = Enum.PartType.Ball, CanCollide = false }
+	part(root, Vector3.one * 7.4 * s, turn * CFrame.new(0, 9.4 * s, 0), leaf, M.LeafyGrass, ball)
+	part(root, Vector3.one * 5 * s, turn * CFrame.new(1, 12.6 * s, 0.6), leaf:Lerp(rgb(200, 220, 120), 0.18), M.LeafyGrass, ball)
+	part(details, Vector3.one * 4.8 * s, turn * CFrame.new(-2.7 * s, 8.6 * s, 1.2 * s), leaf:Lerp(rgb(30, 70, 40), 0.18), M.LeafyGrass, ball)
+	part(details, Vector3.one * 4.4 * s, turn * CFrame.new(2.6 * s, 8.2 * s, -1.4 * s), leaf:Lerp(rgb(30, 70, 40), 0.1), M.LeafyGrass, ball)
 end
 
 -- Ville ----------------------------------------------------------------------
@@ -991,27 +1150,40 @@ local function tower(root: Instance, x: number, z: number, w: number, d: number,
 	m.Name = "Immeuble"
 	local color = TOWER_COLORS[math.floor(noise(seed) * #TOWER_COLORS) + 1]
 	local glassy = noise(seed + 0.5) > 0.55
-	local glass = if glassy then rgb(130, 190, 225) else rgb(72, 92, 120)
-	part(m, Vector3.new(w, h, d), CFrame.new(x, h / 2, z), color, if glassy then M.Metal else M.Concrete)
-	local floors = if detailed then 6 else 11
+	local brick = not glassy and noise(seed + 6) > 0.5
+	local glass = if glassy then rgb(120, 176, 210) else rgb(70, 92, 116)
+	local body = if glassy then M.Metal elseif brick then M.Brick else M.Concrete
+	part(m, Vector3.new(w, h, d), CFrame.new(x, h / 2, z), color, body)
+	local floors = if detailed then 6 else 13
 	local y = 8
 	local k = 0
 	while y < h - 3 do
 		k += 1
-		-- quelques étages sont allumés
-		local lit = noise(seed * 3 + k) > 0.8
-		part(m, Vector3.new(w + 0.3, if glassy then floors * 0.72 else floors * 0.45, d + 0.3), CFrame.new(x, y, z),
-			if lit then rgb(255, 226, 150) else glass, if lit then M.Neon else M.Glass, { CanCollide = false, CastShadow = false })
+		local band = part(m, Vector3.new(w + 0.3, if glassy then floors * 0.72 else floors * 0.45, d + 0.3), CFrame.new(x, y, z), glass, M.Glass, { CanCollide = false, CastShadow = false, Reflectance = 0.1 })
+		-- certains étages s'allument la nuit
+		if noise(seed * 3 + k) > 0.6 then
+			band:SetAttribute("Jour", glass)
+			table.insert(cityWindows, band)
+		end
 		y += floors
 	end
-	if detailed and not glassy then -- montants entre les fenêtres
-		local n = math.floor(w / 5)
+	if detailed then -- montants entre les fenêtres : épais sur la pierre, fins sur le verre
+		local n = math.floor(w / if glassy then 9 else 5)
 		for i = 0, n do
-			part(m, Vector3.new(0.9, h, d + 0.8), CFrame.new(x - w / 2 + i * w / n, h / 2, z), color, M.Concrete, { CanCollide = false })
+			part(if glassy then details else m, Vector3.new(if glassy then 0.35 else 0.9, h, d + 0.8), CFrame.new(x - w / 2 + i * w / n, h / 2, z), if glassy then DARK else color, if glassy then M.Metal else body, { CanCollide = false, CastShadow = false })
 		end
+		part(m, Vector3.new(w + 0.9, 1, d + 0.9), CFrame.new(x, 6.2, z), color:Lerp(rgb(250, 246, 236), 0.4), M.Limestone, { CanCollide = false })
+	end
+	if h > 85 then -- les plus hauts ont un étage en retrait
+		part(m, Vector3.new(w * 0.72, 14, d * 0.72), CFrame.new(x, h + 7, z), color, body)
+		part(m, Vector3.new(w * 0.72 + 0.3, 6, d * 0.72 + 0.3), CFrame.new(x, h + 7.5, z), glass, M.Glass, { CanCollide = false })
+		part(m, Vector3.new(w * 0.72 + 1, 1, d * 0.72 + 1), CFrame.new(x, h + 14.4, z), color:Lerp(rgb(30, 30, 40), 0.35), M.Concrete)
 	end
 	part(m, Vector3.new(w + 1.2, 1.4, d + 1.2), CFrame.new(x, h + 0.7, z), color:Lerp(rgb(30, 30, 40), 0.35), M.Concrete)
 	local roof = math.floor(noise(seed + 2) * 4)
+	if h > 85 then
+		h += 14
+	end
 	if roof == 0 then
 		cylinder(m, 2.6, 5, CFrame.new(x - w / 5, h + 6, z), WOOD, M.WoodPlanks)
 		cylinder(m, 2.8, 0.6, CFrame.new(x - w / 5, h + 8.8, z), DARK, M.Metal)
@@ -1029,12 +1201,18 @@ local function tower(root: Instance, x: number, z: number, w: number, d: number,
 	end
 	if detailed then
 		-- rez-de-chaussée vitré des deux côtés et enseigne vers la rue
-		part(m, Vector3.new(w - 3, 4.6, d + 0.8), CFrame.new(x, 2.5, z), rgb(255, 230, 170), M.Neon)
+		table.insert(cityWindows, window(m, Vector3.new(w - 3, 4.6, d + 1), CFrame.new(x, 2.9, z)))
+		part(m, Vector3.new(w + 0.6, 0.9, d + 1.3), CFrame.new(x, 0.45, z), DARK, M.Granite)
 		part(m, Vector3.new(w + 1, 0.6, d + 4), CFrame.new(x, 5.4, z), TOWER_COLORS[math.floor(noise(seed + 7) * #TOWER_COLORS) + 1], M.Fabric)
 		if noise(seed + 9) > 0.45 then
 			local side = if z > 0 then 1 else -1
 			local board = part(m, Vector3.new(w * 0.8, 6, 0.6), CFrame.lookAt(Vector3.new(x, h * 0.62, z + side * (d / 2 + 0.9)), Vector3.new(x, h * 0.62, z + side * 100)), rgb(26, 28, 44))
 			sign(board, ADS[math.floor(noise(seed + 4) * #ADS) + 1], Color3.fromHSV(noise(seed + 5), 0.5, 1), Enum.NormalId.Front)
+		end
+	end
+	if not detailed then -- panorama lointain : pas d'ombres à calculer
+		for _, d in ipairs(m:GetChildren()) do
+			(d :: Part).CastShadow = false
 		end
 	end
 	m.Parent = root
@@ -1044,22 +1222,35 @@ local function car(parent: Instance, cf: CFrame, color: Color3, kind: number): M
 	local m = Instance.new("Model")
 	m.Name = "Voiture"
 	local free = { CanCollide = false, CanQuery = false, CanTouch = false }
-	local body = part(m, Vector3.new(5, 1.7, 11), cf * CFrame.new(0, 1.7, 0), color, nil, free)
+	local shiny = { CanCollide = false, CanQuery = false, Reflectance = 0.12 }
+	local body = part(m, Vector3.new(5, 1.4, 10.8), cf * CFrame.new(0, 1.7, 0), color, nil, shiny)
+	local glass = rgb(44, 62, 78)
+	local back = CFrame.Angles(0, math.pi, 0)
 	if kind == 1 then -- camionnette
-		part(m, Vector3.new(4.9, 3.2, 7.4), cf * CFrame.new(0, 4, 1.7), rgb(244, 244, 248), nil, free)
-		part(m, Vector3.new(4.6, 1.9, 2.4), cf * CFrame.new(0, 3.3, -3), rgb(90, 130, 160), M.Glass, free)
+		part(m, Vector3.new(4.9, 3.4, 7.2), cf * CFrame.new(0, 4, 1.7), rgb(244, 244, 248), nil, shiny)
+		part(m, Vector3.new(4.95, 0.5, 7.25), cf * CFrame.new(0, 3.4, 1.7), color, nil, free)
+		wedge(m, Vector3.new(4.6, 2.3, 2.4), cf * CFrame.new(0, 3.5, -3.1), glass, M.Glass, free)
 	else
-		part(m, Vector3.new(4.4, 1.6, 5.4), cf * CFrame.new(0, 3.3, 0.6), rgb(70, 100, 130), M.Glass, free)
-		part(m, Vector3.new(4.2, 0.3, 4.6), cf * CFrame.new(0, 4.2, 0.6), color, nil, free)
+		part(m, Vector3.new(4.3, 1.5, 3), cf * CFrame.new(0, 3.1, 0.9), glass, M.Glass, free)
+		wedge(m, Vector3.new(4.3, 1.5, 2), cf * CFrame.new(0, 3.1, -1.6), glass, M.Glass, free)
+		wedge(m, Vector3.new(4.3, 1.5, 1.5), cf * CFrame.new(0, 3.1, 3.15) * back, glass, M.Glass, free)
+		part(m, Vector3.new(4.2, 0.25, 3.3), cf * CFrame.new(0, 3.9, 0.9), color, nil, shiny)
+		part(m, Vector3.new(4.4, 1.5, 0.3), cf * CFrame.new(0, 3.1, 0.9), color, nil, free)
 		if kind == 2 then
-			part(m, Vector3.new(2.2, 0.8, 1), cf * CFrame.new(0, 4.8, 0.6), rgb(255, 214, 70), M.Neon, free)
+			part(m, Vector3.new(2.2, 0.7, 0.9), cf * CFrame.new(0, 4.35, 0.9), rgb(255, 214, 70), M.Neon, free)
 		end
 	end
 	for _, z in ipairs({ -3.4, 3.4 }) do
-		cylinder(m, 0.95, 5.3, cf * CFrame.new(0, 0.97, z), rgb(26, 26, 30), nil, true).CanCollide = false
+		cylinder(m, 1, 5.2, cf * CFrame.new(0, 1, z), rgb(26, 26, 30), M.Rubber, true).CanCollide = false
+		cylinder(m, 0.55, 5.3, cf * CFrame.new(0, 1, z), rgb(190, 194, 204), M.Metal, true).CanCollide = false
 	end
-	part(m, Vector3.new(4.4, 0.5, 0.2), cf * CFrame.new(0, 1.9, -5.55), rgb(255, 246, 205), M.Neon, free)
-	part(m, Vector3.new(4.4, 0.5, 0.2), cf * CFrame.new(0, 1.9, 5.55), rgb(230, 50, 50), M.Neon, free)
+	for _, z in ipairs({ -1, 1 }) do -- pare-chocs et phares
+		part(m, Vector3.new(5.1, 0.5, 0.5), cf * CFrame.new(0, 1.15, z * 5.4), DARK, nil, free)
+		for _, x in ipairs({ -1.8, 1.8 }) do
+			part(m, Vector3.new(1.1, 0.45, 0.2), cf * CFrame.new(x, 1.95, z * 5.38), if z < 0 then rgb(255, 246, 205) else rgb(230, 50, 50), M.Neon, free)
+		end
+	end
+	part(m, Vector3.new(2, 0.4, 0.15), cf * CFrame.new(0, 1.9, -5.4), DARK, M.Metal, free)
 	m.PrimaryPart = body
 	m.Parent = parent
 	return m
@@ -1067,12 +1258,15 @@ end
 
 local function lampPost(root: Instance, x: number, z: number, toward: number)
 	cylinder(root, 0.3, 13, CFrame.new(x, 6.5, z), DARK, M.Metal)
+	cylinder(details, 0.55, 1.6, CFrame.new(x, 0.8, z), DARK, M.Metal).CanCollide = false
 	part(root, Vector3.new(0.4, 0.4, 5), CFrame.new(x, 13, z + toward * 2.3), DARK, M.Metal)
 	local bulb = part(root, Vector3.new(1.1, 0.4, 2.4), CFrame.new(x, 12.7, z + toward * 4), rgb(255, 236, 180), M.Neon)
 	local light = Instance.new("PointLight")
-	light.Color = rgb(255, 220, 160)
-	light.Range = 26
-	light.Brightness = 1.2
+	light.Color = rgb(255, 214, 150)
+	light.Range = 30
+	light.Brightness = 1.6
+	light.Enabled = isNight
+	table.insert(streetLights, light)
 	light.Parent = bulb
 end
 
@@ -1088,12 +1282,14 @@ end
 local function neighbour(root: Instance, cf: CFrame, color: Color3)
 	part(root, Vector3.new(30, 14, 26), cf * CFrame.new(0, 7, 0), color, M.WoodPlanks)
 	for _, z in ipairs({ -1, 1 }) do
-		wedge(root, Vector3.new(32, 9, 14.5), cf * CFrame.new(0, 18.5, z * 7.25) * CFrame.Angles(0, if z == 1 then math.pi else 0, 0), rgb(120, 66, 60), M.Slate)
+		wedge(root, Vector3.new(32, 9, 14.5), cf * CFrame.new(0, 18.5, z * 7.25) * CFrame.Angles(0, if z == 1 then math.pi else 0, 0), rgb(120, 66, 60), M.RoofShingles)
 	end
 	part(root, Vector3.new(4, 7.4, 0.4), cf * CFrame.new(0, 3.7, -13.1), rgb(90, 60, 44), M.Wood)
 	for _, x in ipairs({ -9, 9 }) do
 		part(root, Vector3.new(6, 5, 0.3), cf * CFrame.new(x, 7.4, -13.1), rgb(250, 250, 250))
-		part(root, Vector3.new(5, 4, 0.5), cf * CFrame.new(x, 7.4, -13.1), rgb(255, 230, 160), M.Neon)
+		table.insert(cityWindows, window(root, Vector3.new(5, 4, 0.5), cf * CFrame.new(x, 7.4, -13.1)))
+		part(details, Vector3.new(0.25, 4, 0.7), cf * CFrame.new(x, 7.4, -13.1), rgb(250, 250, 250), nil, DECOR)
+		part(details, Vector3.new(6.4, 0.4, 1), cf * CFrame.new(x, 4.8, -13.3), rgb(250, 250, 250), nil, DECOR)
 	end
 	part(root, Vector3.new(4.6, 0.1, 13), cf * CFrame.new(0, 0.06, -20), rgb(190, 186, 178), M.Concrete)
 end
@@ -1132,6 +1328,18 @@ local function buildCity(root: Instance)
 			end
 		end
 	end
+	-- bordures de trottoir, interrompues aux carrefours
+	local curb = rgb(206, 204, 200)
+	for _, s in ipairs({ -1, 1 }) do
+		for _, seg in ipairs({ { -270, -143 }, { -127, -53 }, { -37, 37 }, { 53, 127 }, { 143, 270 } }) do
+			local size, mid = Vector3.new(seg[2] - seg[1], 0.3, 0.6), (seg[1] + seg[2]) / 2
+			if mid ~= 0 then
+				part(details, size, CFrame.new(mid, 0.05, s * 12.3), curb, M.Concrete, DECOR)
+			end
+			part(details, size, CFrame.new(mid, 0.05, s * 79.7), curb, M.Concrete, DECOR)
+		end
+		part(details, Vector3.new(540, 0.3, 0.6), CFrame.new(0, 0.05, s * 100.3), curb, M.Concrete, DECOR)
+	end
 	-- rond-point autour de la fontaine
 	cylinder(root, 25, 0.4, CFrame.new(0, -0.12, 0), asphalt, M.Asphalt)
 	cylinder(root, 14, 0.5, CFrame.new(0, 0, 0), rgb(214, 206, 194), M.Cobblestone)
@@ -1154,7 +1362,7 @@ local function buildCity(root: Instance)
 			for _, z in ipairs({ 152, 178, 204 }) do
 				tree(root, x, s * z, 1)
 			end
-			part(root, Vector3.new(2, 2.4, 92), CFrame.new(x, 1.2, s * 169), rgb(84, 150, 80), M.Grass) -- haie
+			part(root, Vector3.new(2, 2.4, 92), CFrame.new(x, 1.2, s * 169), rgb(74, 128, 66), M.LeafyGrass) -- haie
 		end
 		for i, x in ipairs({ -205, 205 }) do
 			neighbour(root, Config.facing(Vector3.new(x, 0, s * 132)), Color3.fromHSV(noise(i + s * 3), 0.3, 0.95))
@@ -1201,6 +1409,7 @@ local function buildCity(root: Instance)
 	alive.Name = "Vivant"
 	for i = 1, 10 do
 		local c = car(alive, CFrame.new(-260 + i * 50, 0, 6), Color3.fromHSV(noise(i * 7), 0.65, 0.9), i % 3)
+		rig(c, c.PrimaryPart :: Part)
 		c:SetAttribute("Route", if i <= 6 then "avenue" elseif i <= 8 then "nord" else "sud")
 		c:SetAttribute("Sens", if i % 2 == 0 then 1 else -1)
 		c:SetAttribute("Depart", i * 87)
@@ -1214,9 +1423,8 @@ local function buildCity(root: Instance)
 			local p = d :: Part
 			p.CanCollide = false
 			p.CanQuery = false
-			p.CanTouch = false
 		end
-		m.PrimaryPart = m:FindFirstChild("Head") :: Part
+		rig(m, m:FindFirstChild("Head") :: Part)
 		m:SetAttribute("Route", "trottoir")
 		m:SetAttribute("Cote", if i % 2 == 0 then 1 else -1)
 		m:SetAttribute("Sens", if i % 4 < 2 then 1 else -1)
@@ -1225,21 +1433,61 @@ local function buildCity(root: Instance)
 		m.Parent = alive
 	end
 	alive.Parent = root
+	details.Parent = root
+end
+
+-- Lumière du jour et de la nuit, avec un fondu à l'aube et au crépuscule
+local FADE = 25 -- secondes
+local grade = Instance.new("ColorCorrectionEffect")
+local shownDark = -1
+local function setLight(dark: number)
+	if dark == shownDark then
+		return
+	end
+	shownDark = dark
+	Lighting.Ambient = rgb(84, 84, 98):Lerp(rgb(66, 68, 104), dark)
+	Lighting.OutdoorAmbient = rgb(136, 138, 152):Lerp(rgb(82, 90, 138), dark)
+	Lighting.Brightness = 2.7 - dark * 1.5
+	Lighting.ExposureCompensation = 0.1 + dark * 0.15
+	grade.TintColor = rgb(255, 250, 242):Lerp(rgb(222, 230, 255), dark)
 end
 
 -- Heure du monde selon les secondes écoulées. Renvoie vrai la nuit.
-local wasNight: boolean? = nil
 function World.setTime(seconds: number): boolean
 	local t = seconds % (Config.DAY_TIME + Config.NIGHT_TIME)
 	local night = t >= Config.DAY_TIME
 	-- jour de 7 h à 19 h, nuit de 19 h à 7 h
 	Lighting.ClockTime = if night then (19 + (t - Config.DAY_TIME) / Config.NIGHT_TIME * 12) % 24 else 7 + t / Config.DAY_TIME * 12
-	if night ~= wasNight then
-		wasNight = night
-		Lighting.Ambient = if night then rgb(92, 92, 128) else rgb(120, 118, 130)
-		Lighting.OutdoorAmbient = if night then rgb(96, 100, 146) else rgb(140, 138, 150)
+	setLight(if night then math.min(1, (t - Config.DAY_TIME) / FADE) else math.max(0, 1 - t / FADE))
+	if night ~= isNight then
+		isNight = night
+		for _, light in ipairs(streetLights) do
+			light.Enabled = night
+		end
+		for _, p in ipairs(cityWindows) do
+			setWindow(p, night)
+			local day = p:GetAttribute("Jour")
+			if day and not night then
+				p.Color = day
+			end
+		end
+		for _, plot in ipairs(allPlots) do
+			for _, d in ipairs(plot.shell:GetDescendants()) do
+				if d.Name == "Vitre" then
+					setWindow(d :: Part, night)
+				end
+			end
+		end
 	end
 	return night
+end
+
+local function effect(class: string, props: Props)
+	local e = Instance.new(class) :: any
+	for k, v in pairs(props) do
+		e[k] = v
+	end
+	e.Parent = Lighting
 end
 
 -- Mallette perdue, visible de loin
@@ -1284,12 +1532,26 @@ function World.scooter(root: BasePart): Model
 end
 
 function World.build()
-	Lighting.Brightness = 2.4
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 1
+	Lighting.GeographicLatitude = 32 -- soleil de biais : de longues ombres dans les rues
 	World.setTime(0)
-	local atmosphere = Instance.new("Atmosphere")
-	atmosphere.Density = 0.28
-	atmosphere.Color = rgb(255, 226, 196)
-	atmosphere.Parent = Lighting
+	effect("Atmosphere", { Density = 0.3, Offset = 0.15, Color = rgb(204, 214, 232), Decay = rgb(255, 196, 140), Glare = 0.25, Haze = 1.4 })
+	effect("BloomEffect", { Intensity = 0.45, Size = 24, Threshold = 1.3 })
+	effect("SunRaysEffect", { Intensity = 0.07, Spread = 0.8 })
+	grade.Contrast = 0.08
+	grade.Saturation = 0.12
+	grade.Parent = Lighting
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.55
+		clouds.Color = rgb(255, 250, 244)
+		clouds.Parent = terrain
+	end
 
 	local root = Instance.new("Folder")
 	root.Name = "Carte"
@@ -1299,6 +1561,19 @@ function World.build()
 	cylinder(root, 12, 1.6, CFrame.new(0, 0.8, 0), rgb(214, 210, 204), M.Marble)
 	cylinder(root, 10.8, 0.3, CFrame.new(0, 1.6, 0), rgb(96, 180, 230), M.Glass)
 	cylinder(root, 2.4, 6, CFrame.new(0, 3, 0), rgb(214, 210, 204), M.Marble)
+	cylinder(root, 5, 0.6, CFrame.new(0, 4.2, 0), rgb(214, 210, 204), M.Marble)
+	local jet = part(root, Vector3.new(8, 0.2, 8), CFrame.new(0, 4.6, 0), rgb(96, 180, 230), M.Glass, { CanCollide = false, Transparency = 0.4 })
+	local water = Instance.new("ParticleEmitter")
+	water.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	water.Color = ColorSequence.new(rgb(200, 232, 255))
+	water.Transparency = NumberSequence.new(0.55, 1)
+	water.Size = NumberSequence.new(0.7, 1.6)
+	water.Rate = 24
+	water.Lifetime = NumberRange.new(0.9, 1.2)
+	water.Speed = NumberRange.new(9, 12)
+	water.SpreadAngle = Vector2.new(50, 50)
+	water.Acceleration = Vector3.new(0, -26, 0)
+	water.Parent = jet
 	local coin = cylinder(root, 6, 1.4, CFrame.new(0, 12, 0), rgb(255, 200, 60), M.Metal, true)
 	coin.Name = "Coin"
 	sign(coin, "$", rgb(150, 96, 10), Enum.NormalId.Right)
@@ -1378,6 +1653,7 @@ function World.build()
 	local plots: { Plot } = {}
 	for i = 1, World.PLOTS do
 		plots[i] = World.makePlot(plotFolder, i)
+		allPlots[i] = plots[i]
 	end
 	plotFolder.Parent = workspace
 	root.Parent = workspace
@@ -1388,10 +1664,20 @@ function World.policeCar(): Model
 	local model = Instance.new("Model")
 	model.Name = "Police"
 	local free = { CanCollide = false, CanQuery = false, CanTouch = false }
-	local body = part(model, Vector3.new(6, 2, 12), CFrame.new(0, 2, 0), rgb(245, 246, 250), nil, free)
-	part(model, Vector3.new(6.1, 0.8, 12.1), CFrame.new(0, 1.7, 0), rgb(36, 74, 170), nil, free)
-	part(model, Vector3.new(5.2, 1.8, 6), CFrame.new(0, 3.8, 0.8), rgb(60, 90, 120), M.Glass, free)
-	part(model, Vector3.new(4.8, 0.3, 5), CFrame.new(0, 4.8, 0.8), rgb(245, 246, 250), nil, free)
+	local shiny = { CanCollide = false, CanQuery = false, Reflectance = 0.12 }
+	local white, glass = rgb(245, 246, 250), rgb(40, 56, 74)
+	local body = part(model, Vector3.new(6, 1.7, 12), CFrame.new(0, 2, 0), white, nil, shiny)
+	part(model, Vector3.new(6.1, 0.7, 12.1), CFrame.new(0, 1.8, 0), rgb(36, 74, 170), nil, free)
+	part(model, Vector3.new(5.2, 1.8, 3.4), CFrame.new(0, 3.75, 0.9), glass, M.Glass, free)
+	wedge(model, Vector3.new(5.2, 1.8, 2.2), CFrame.new(0, 3.75, -1.9), glass, M.Glass, free)
+	wedge(model, Vector3.new(5.2, 1.8, 1.8), CFrame.new(0, 3.75, 3.5) * CFrame.Angles(0, math.pi, 0), glass, M.Glass, free)
+	part(model, Vector3.new(5, 0.3, 3.7), CFrame.new(0, 4.75, 0.9), white, nil, shiny)
+	for _, z in ipairs({ -1, 1 }) do
+		part(model, Vector3.new(6.2, 0.6, 0.6), CFrame.new(0, 1.3, z * 6), DARK, nil, free)
+		for _, x in ipairs({ -2.2, 2.2 }) do
+			part(model, Vector3.new(1.3, 0.5, 0.2), CFrame.new(x, 2.4, z * 6.02), if z < 0 then rgb(255, 250, 225) else rgb(230, 50, 50), M.Neon, free)
+		end
+	end
 	for i, c in ipairs({ rgb(255, 50, 50), rgb(50, 100, 255) }) do
 		local lamp = part(model, Vector3.new(1.8, 0.7, 1), CFrame.new(i * 2 - 3, 5.3, 0.8), c, M.Neon, free)
 		lamp.Name = "Gyro" .. i
@@ -1403,11 +1689,11 @@ function World.policeCar(): Model
 	end
 	for _, x in ipairs({ -3, 3 }) do
 		for _, z in ipairs({ -3.8, 3.8 }) do
-			cylinder(model, 1.1, 0.8, CFrame.new(x, 1.1, z), rgb(24, 24, 28), nil, true).CanCollide = false
+			cylinder(model, 1.1, 0.8, CFrame.new(x, 1.1, z), rgb(24, 24, 28), M.Rubber, true)
+			cylinder(model, 0.6, 0.9, CFrame.new(x, 1.1, z), rgb(196, 200, 210), M.Metal, true)
 		end
 	end
-	model.PrimaryPart = body
-	return model
+	return rig(model, body)
 end
 
 return World
