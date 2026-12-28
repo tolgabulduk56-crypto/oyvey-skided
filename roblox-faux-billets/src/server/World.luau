@@ -983,6 +983,25 @@ function World.build()
 		buyers[i] = buildBuyer(root, i, buyer)
 	end
 
+	-- contrebandiers aux points de rendez-vous, avec leur camionnette
+	local dealers = {}
+	for i, spot in ipairs(Config.DealSpots) do
+		local dcf = Config.dealFrame(i)
+		local m = Instance.new("Model")
+		m.Name = "Rendezvous" .. i
+		cylinder(m, 4, 0.1, dcf * CFrame.new(0, 0.12, -4), rgb(150, 90, 255), M.Neon).Transparency = 0.55
+		local head = person(m, dcf, rgb(36, 36, 46), rgb(26, 28, 36))
+		part(m, Vector3.new(1.9, 0.3, 1.9), dcf * CFrame.new(0, 5.2, 0), rgb(24, 24, 30)) -- chapeau
+		part(m, Vector3.new(1.3, 0.8, 1.3), dcf * CFrame.new(0, 5.6, 0), rgb(24, 24, 30))
+		part(m, Vector3.new(1.35, 0.3, 0.2), dcf * CFrame.new(0, 4.75, -0.65), rgb(10, 10, 14)) -- lunettes
+		car(m, dcf * CFrame.new(1, 0, 6) * CFrame.Angles(0, math.rad(90), 0), rgb(44, 40, 60), 1)
+		local g = billboard(head, 2.6, 10, 2.2, 80)
+		billboardText(g, "Title", 0, 0.5, "🕵️ Contrebandier", rgb(255, 255, 255))
+		billboardText(g, "Place", 0.5, 0.5, spot.name, rgb(200, 170, 255))
+		m.Parent = root
+		dealers[i] = { prompt = prompt(head, "Livrer les billets", spot.name, 0.6, 11), position = (dcf * CFrame.new(0, 0, -4)).Position }
+	end
+
 	-- tableau des plus riches, à côté de la fontaine
 	local boardCf = CFrame.lookAt(Vector3.new(26, 0, -32), Vector3.new(26, 0, 0))
 	local board = part(root, Vector3.new(16, 11, 0.8), boardCf * CFrame.new(0, 7.5, 0), rgb(28, 30, 44))
@@ -1005,7 +1024,7 @@ function World.build()
 	end
 	plotFolder.Parent = workspace
 	root.Parent = workspace
-	return plots, buyers, { prompt = rebirthPrompt, position = kiosk.CFrame.Position }
+	return plots, buyers, { prompt = rebirthPrompt, position = kiosk.CFrame.Position }, dealers
 end
 
 function World.policeCar(): Model

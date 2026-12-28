@@ -19,6 +19,8 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Achète du matériel à l'atelier (touche F) ou devant chaque machine.
 - 8 billets différents selon le réalisme (0 à 100 %).
 - Ta base évolue : garage, maison, entrepôt, base secrète. Chacune débloque du matériel.
+- Téléphone (bouton OFFRES ou touche T) : des contrebandiers proposent des contrats. Accepte,
+  négocie une fois ou refuse, puis livre au point de rendez-vous. Attention aux contacts louches.
 - Lumière bleue (bouton 🔦 ou touche G) : montre les marques cachées du billet.
 - 3 missions en permanence, billets en or (x10), client à l'heure de pointe (x2).
 - Cadeau du jour, gains du livreur pendant l'absence (4 h max), tableau des plus riches.

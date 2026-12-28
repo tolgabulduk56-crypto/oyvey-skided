@@ -89,6 +89,45 @@ function Config.facing(spot: Vector3): CFrame
 	return CFrame.lookAt(spot, Vector3.new(spot.X, 0, 0))
 end
 
+-- Téléphone : des contrebandiers proposent d'acheter un lot à un point de rendez-vous
+Config.DealSpots = { -- look : la rue que le contact regarde
+	{ name = "Arrière-cour nord", pos = Vector3.new(200, 0, 75), look = 90 },
+	{ name = "Arrière-cour sud", pos = Vector3.new(-200, 0, -75), look = -90 },
+	{ name = "Bout de l'avenue est", pos = Vector3.new(244, 0, 24), look = 0 },
+	{ name = "Bout de l'avenue ouest", pos = Vector3.new(-244, 0, -24), look = 0 },
+	{ name = "Ruelle du centre", pos = Vector3.new(-28, 0, 36), look = 0 },
+}
+Config.Contacts = {
+	{ name = "Le Renard", icon = "🦊", color = Color3.fromRGB(240, 130, 60) },
+	{ name = "Madame X", icon = "🕶️", color = Color3.fromRGB(200, 90, 180) },
+	{ name = "Le Fantôme", icon = "👻", color = Color3.fromRGB(150, 160, 210) },
+	{ name = "Capitaine Sardine", icon = "⚓", color = Color3.fromRGB(70, 150, 210) },
+	{ name = "Docteur Zéro", icon = "🧪", color = Color3.fromRGB(90, 200, 130) },
+	{ name = "La Fouine", icon = "🐾", color = Color3.fromRGB(190, 150, 100) },
+}
+Config.OfferLines = {
+	"J'ai besoin d'un lot, vite.", "Pas de questions, je paie bien.", "Mon bateau part ce soir.",
+	"On m'a parlé de toi...", "Viens seul au rendez-vous.", "Gros client, sois à l'heure.",
+}
+-- Confiance 1 à 3 : moins on peut faire confiance, mieux ça paie, plus il y a de pièges
+Config.Trust = {
+	{ label = "Louche", bonus = 1.9, trap = 0.3 },
+	{ label = "Correct", bonus = 1.5, trap = 0.1 },
+	{ label = "Fiable", bonus = 1.25, trap = 0 },
+}
+Config.OFFER_MAX = 3
+Config.OFFER_EVERY = 35 -- secondes entre deux messages
+Config.OFFER_TIME = 90 -- temps pour répondre
+Config.DEAL_TIME = 180 -- temps pour livrer
+Config.DEAL_HEAT = 12
+Config.HAGGLE_CHANCE = 0.55
+Config.HAGGLE_BONUS = 1.25
+
+function Config.dealFrame(index: number): CFrame
+	local spot = Config.DealSpots[index]
+	return CFrame.lookAt(spot.pos, Vector3.new(spot.pos.X, 0, spot.look))
+end
+
 Config.LineById = {}
 for _, line in ipairs(Config.Lines) do
 	Config.LineById[line.id] = line
@@ -151,6 +190,7 @@ Config.Missions = {
 	ameliorer = { icon = "🔧", text = "Achète %s améliorations" },
 	gagner = { icon = "💰", text = "Gagne %s $" },
 	pointe = { icon = "🔥", text = "Vends à l'heure de pointe" },
+	contrat = { icon = "📱", text = "Honore %s contrats" },
 	semer = { icon = "🚓", text = "Sème la police" },
 }
 Config.FirstMissions = { "vendre", "dessiner", "ameliorer" }
@@ -258,6 +298,10 @@ function Config.effect(id: string, level: number): string
 	return `{level * 4} % réalisme`
 end
 
+export type Offer = {
+	id: number, contact: number, line: number, trust: number, spot: number,
+	count: number, price: number, ends: number, haggled: boolean,
+}
 export type Mission = { kind: string, goal: number, done: number, reward: number }
 
 -- Une cargaison = un sac plein vendu au prix de base : sert à calibrer les récompenses.
@@ -271,6 +315,8 @@ function Config.newMission(kind: string, levels: Levels, rebirths: number): Miss
 		goal = Config.capacity(levels) * 2
 	elseif kind == "dessiner" then
 		goal = 15
+	elseif kind == "contrat" then
+		goal = 2
 	elseif kind == "ameliorer" then
 		goal = 3
 	elseif kind == "gagner" then

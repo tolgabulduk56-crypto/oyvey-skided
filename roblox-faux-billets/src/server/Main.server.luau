@@ -20,6 +20,7 @@ end
 local StateEvent = remote("State") -- serveur -> client : état complet
 local NoticeEvent = remote("Notice") -- serveur -> client : messages et effets
 local BuyEvent = remote("Buy") -- client -> serveur : acheter un équipement
+local PhoneEvent = remote("Phone") -- client -> serveur : accepter, négocier, refuser, annuler
 local ReadyEvent = remote("Ready") -- client -> serveur : interface prête
 
 type Session = {
@@ -27,13 +28,14 @@ type Session = {
 	cash: number, stock: number, bag: number, gold: number, heat: number, rebirths: number, total: number,
 	levels: Config.Levels, missions: { Config.Mission },
 	day: number, streak: number, welcome: { any }?,
+	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
 	dirty: boolean, canSave: boolean, tutorial: number,
 	cashStat: StringValue, rebirthStat: IntValue,
 }
 
-local plots, buyers, airport = World.build()
+local plots, buyers, airport, dealers = World.build()
 local rush: number? = nil -- client à l'heure de pointe
 local sessions: { [Player]: Session } = {}
 local taken: { [number]: Player } = {}
@@ -66,7 +68,7 @@ end
 local function snapshot(s: Session)
 	return {
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
-		levels = s.levels, missions = s.missions, rush = rush, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
+		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
 		plot = s.plot.index, tutorial = s.tutorial,
 	}
 end
@@ -256,8 +258,12 @@ local function startRaid(s: Session)
 	end
 	-- la voiture arrive par l'avenue, à l'opposé du chemin de fuite montré par la flèche
 	local here = root.CFrame.Position * Vector3.new(1, 0, 1)
-	local side = if Config.streetBetween(here.X, s.plot.cf.Position.X) > here.X then -1 else 1
-	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if here.Z > 0 then 16 else -16)
+	local home = s.plot.cf.Position
+	local street = math.sign(here.Z) * 90
+	local onStreet = math.abs(here.Z) > 70 -- rue résidentielle plutôt qu'avenue
+	local toward = if onStreet and math.sign(home.Z) == math.sign(here.Z) then home.X else Config.streetBetween(here.X, home.X)
+	local side = if toward > here.X then -1 else 1
+	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if onStreet then street elseif here.Z > 0 then 16 else -16)
 	local dir = Vector3.new(side, 0, 0)
 	local car = World.policeCar()
 	car:PivotTo(CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir))
@@ -365,6 +371,138 @@ local function sell(s: Session, index: number)
 	end
 end
 
+-- Téléphone ------------------------------------------------------------------
+local function newOffer(s: Session)
+	local realism = Config.realism(s.levels)
+	local mult = 1
+	for _, buyer in ipairs(Config.Buyers) do
+		if realism >= buyer.min then
+			mult = math.max(mult, buyer.mult)
+		end
+	end
+	local used = {}
+	for _, o in ipairs(s.offers) do
+		used[o.contact] = true
+	end
+	local contact = math.random(#Config.Contacts)
+	while used[contact] do
+		contact = contact % #Config.Contacts + 1
+	end
+	local trust = math.random(#Config.Trust)
+	local count = math.max(5, math.floor(Config.capacity(s.levels) * math.random(40, 100) / 100))
+	s.offerId += 1
+	table.insert(s.offers, {
+		id = s.offerId, contact = contact, line = math.random(#Config.OfferLines), trust = trust,
+		spot = math.random(#Config.DealSpots), count = count, haggled = false,
+		price = math.floor(count * Config.billValue(s.levels, s.rebirths) * mult * Config.Trust[trust].bonus),
+		ends = workspace:GetServerTimeNow() + Config.OFFER_TIME,
+	})
+	s.dirty = true
+	notice(s, "phone", `{Config.Contacts[contact].icon} {Config.Contacts[contact].name} t'a envoyé une offre`)
+end
+
+local function stepPhone(s: Session)
+	local now = workspace:GetServerTimeNow()
+	for i = #s.offers, 1, -1 do
+		if now > s.offers[i].ends then
+			table.remove(s.offers, i)
+			s.dirty = true
+		end
+	end
+	if s.deal and now > s.deal.ends then
+		s.deal = nil
+		s.dirty = true
+		notice(s, "error", "Trop tard, ton contact est parti")
+	end
+	-- le téléphone sonne une fois le tutoriel fini
+	if s.tutorial >= 3 and now >= s.nextOffer then
+		s.nextOffer = now + Config.OFFER_EVERY
+		if #s.offers < Config.OFFER_MAX and not s.deal then
+			newOffer(s)
+		end
+	end
+end
+
+local function phone(s: Session, action: string, id: any)
+	if action == "annuler" then
+		if s.deal then
+			s.deal = nil
+			s.dirty = true
+			notice(s, "error", "Contrat annulé")
+		end
+		return
+	end
+	local index
+	for i, o in ipairs(s.offers) do
+		if o.id == id then
+			index = i
+		end
+	end
+	if not index then
+		return
+	end
+	local offer = s.offers[index]
+	s.dirty = true
+	if action == "refuser" then
+		table.remove(s.offers, index)
+	elseif action == "accepter" and not s.deal then
+		s.offers = {}
+		offer.ends = workspace:GetServerTimeNow() + Config.DEAL_TIME
+		s.deal = offer
+		notice(s, "deal", `Rendez-vous : {Config.DealSpots[offer.spot].name}`)
+	elseif action == "negocier" and not offer.haggled then
+		offer.haggled = true
+		if math.random() < Config.HAGGLE_CHANCE then
+			offer.price = math.floor(offer.price * Config.HAGGLE_BONUS)
+			notice(s, "deal", "« D'accord, mais c'est mon dernier prix. »")
+		else
+			table.remove(s.offers, index)
+			notice(s, "error", "« Tu te moques de moi ? Oublie. »")
+		end
+	end
+end
+
+local function deliver(s: Session, spot: number)
+	if not near(s.player, dealers[spot].position, 20) then
+		return
+	end
+	local deal = s.deal
+	if s.raid then
+		notice(s, "error", "Pas maintenant, la police arrive !")
+		return
+	end
+	if not deal then
+		notice(s, "error", "« On se connaît ? » Accepte d'abord une offre au téléphone.")
+		return
+	end
+	if deal.spot ~= spot then
+		notice(s, "error", `Mauvais endroit ! Va à : {Config.DealSpots[deal.spot].name}`)
+		return
+	end
+	if s.bag < deal.count then
+		notice(s, "error", `Il manque {deal.count - s.bag} billets dans ton sac`)
+		return
+	end
+	s.deal = nil
+	s.nextOffer = workspace:GetServerTimeNow() + Config.OFFER_EVERY / 2
+	s.dirty = true
+	if math.random() < Config.Trust[deal.trust].trap then
+		s.heat = Config.HEAT_MAX
+		notice(s, "error", "C'était un piège ! Ton contact est un policier !")
+		startRaid(s)
+		return
+	end
+	s.bag -= deal.count
+	s.gold = math.min(s.gold, s.bag) -- on garde les billets en or tant qu'il reste de la place
+	earn(s, deal.price)
+	-- un contrat inquiète la police mais ne déclenche pas la descente à lui seul
+	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat))
+	notice(s, "sell", `+{Config.money(deal.price)}`, deal.count)
+	progress(s, "contrat", 1)
+	progress(s, "vendre", deal.count)
+	progress(s, "gagner", deal.price)
+end
+
 local function rebirth(s: Session)
 	if not near(s.player, airport.position, 20) then
 		return
@@ -380,6 +518,7 @@ local function rebirth(s: Session)
 	s.rebirths += 1
 	s.cash, s.stock, s.bag, s.gold, s.heat = 0, 0, 0, 0, 0
 	s.printed, s.auto = 0, 0
+	s.offers, s.deal = {}, nil
 	s.levels = Config.newLevels()
 	-- nouveaux objectifs et récompenses adaptés au niveau de départ
 	s.missions = {}
@@ -394,6 +533,7 @@ local function rebirth(s: Session)
 end
 
 local function step(s: Session, dt: number)
+	stepPhone(s)
 	local capacity = Config.capacity(s.levels)
 	local before = s.stock
 	if s.stock < capacity then
@@ -588,6 +728,7 @@ local function onPlayer(player: Player)
 		heat = 0, rebirths = rebirths, levels = levels, total = number(d.total, 1e300),
 		missions = loadMissions(d.missions, levels, rebirths),
 		day = number(d.day, 1e9), streak = number(d.streak, 1e6), welcome = nil,
+		offers = {}, deal = nil, nextOffer = workspace:GetServerTimeNow() + 20, offerId = 0,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
 		cashStat = cashStat, rebirthStat = rebirthStat,
@@ -673,6 +814,20 @@ airport.prompt.Triggered:Connect(function(player)
 	local s = sessions[player]
 	if s then
 		rebirth(s)
+	end
+end)
+for i, dealer in ipairs(dealers) do
+	dealer.prompt.Triggered:Connect(function(player)
+		local s = sessions[player]
+		if s then
+			deliver(s, i)
+		end
+	end)
+end
+PhoneEvent.OnServerEvent:Connect(function(player, action, id)
+	local s = sessions[player]
+	if s and type(action) == "string" then
+		phone(s, action, id)
 	end
 end)
 BuyEvent.OnServerEvent:Connect(function(player, id)

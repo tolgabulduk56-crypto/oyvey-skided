@@ -142,6 +142,116 @@ local badge = frame(shopButton, UDim2.new(1, -4, 0, 4), UDim2.fromOffset(34, 34)
 local badgeText = label(badge, 0, 0, 34, 34, "", 19, WHITE, TITLE, Enum.TextXAlignment.Center)
 badge.Visible = false
 
+-- Téléphone ------------------------------------------------------------------
+local phoneButton = make("TextButton", root, {
+	Position = UDim2.new(1, -130, 0.42, 0), Size = UDim2.fromOffset(104, 104), AnchorPoint = Vector2.new(1, 0.5),
+	BackgroundColor3 = rgb(130, 96, 240), BorderSizePixel = 0, Text = "", AutoButtonColor = true,
+})
+corner(phoneButton, 22)
+outline(phoneButton, INK, 3)
+label(phoneButton, 0, 8, 104, 52, "📱", 44, WHITE, BODY, Enum.TextXAlignment.Center)
+label(phoneButton, 0, 62, 104, 30, "OFFRES", 20, WHITE, TITLE, Enum.TextXAlignment.Center)
+local phoneBadge = frame(phoneButton, UDim2.new(1, -4, 0, 4), UDim2.fromOffset(34, 34), Vector2.new(0.5, 0.5), RED, 17)
+local phoneBadgeText = label(phoneBadge, 0, 0, 34, 34, "", 19, WHITE, TITLE, Enum.TextXAlignment.Center)
+phoneBadge.Visible = false
+
+local phone = frame(root, UDim2.new(1, -14, 0.5, 0), UDim2.fromOffset(330, 600), Vector2.new(1, 0.5), rgb(14, 14, 20), 38)
+phone.Visible = false
+phone.Active = true
+phone.ZIndex = 25
+outline(phone, rgb(84, 88, 110), 4)
+local screen = frame(phone, UDim2.fromOffset(10, 10), UDim2.fromOffset(310, 580), Vector2.zero, PANEL, 30)
+frame(screen, UDim2.new(0.5, 0, 0, 8), UDim2.fromOffset(90, 14), Vector2.new(0.5, 0), rgb(14, 14, 20), 7)
+label(screen, 18, 28, 220, 32, "Messages", 27, WHITE, TITLE)
+local phoneClose = make("TextButton", screen, {
+	Position = UDim2.new(1, -12, 0, 26), Size = UDim2.fromOffset(40, 36), AnchorPoint = Vector2.new(1, 0),
+	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 20, Font = TITLE, TextColor3 = WHITE,
+})
+corner(phoneClose, 12)
+local phoneEmpty = label(screen, 15, 260, 280, 60, "Pas de message.\nLes contrebandiers vont t'écrire.", 15, MUTED, BODY, Enum.TextXAlignment.Center)
+
+local function phoneAction(parent: Instance, x: number, w: number, str: string, color: Color3, action: () -> ()): TextButton
+	local b = make("TextButton", parent, {
+		Position = UDim2.fromOffset(x, 126), Size = UDim2.fromOffset(w, 34), BackgroundColor3 = color, BorderSizePixel = 0,
+		Text = str, TextSize = 16, Font = TITLE, TextColor3 = INK,
+	})
+	corner(b, 10)
+	b.Activated:Connect(function()
+		play(click, 1)
+		action()
+	end)
+	return b
+end
+
+local offerCards = {}
+for i = 1, 3 do
+	local c = frame(screen, UDim2.fromOffset(11, 70 + (i - 1) * 168), UDim2.fromOffset(288, 162), Vector2.zero, INK, 16)
+	c.Visible = false
+	local avatar = frame(c, UDim2.fromOffset(10, 9), UDim2.fromOffset(42, 42), Vector2.zero, SOFT, 21)
+	local face = label(avatar, 0, 0, 42, 42, "", 25, WHITE, BODY, Enum.TextXAlignment.Center)
+	local card: { [string]: any } = { id = 0 }
+	card.frame, card.avatar, card.face = c, avatar, face
+	card.name = label(c, 60, 8, 150, 22, "", 17, WHITE, TITLE)
+	card.trust = label(c, 170, 8, 108, 22, "", 13, GREEN, BODY, Enum.TextXAlignment.Right)
+	card.line = label(c, 60, 30, 218, 18, "", 13, MUTED, BODY)
+	card.want = label(c, 12, 58, 266, 20, "", 14, WHITE, BODY)
+	card.place = label(c, 12, 78, 266, 20, "", 13, MUTED, BODY)
+	card.price = label(c, 12, 98, 190, 26, "", 21, GREEN, TITLE)
+	card.time = label(c, 190, 100, 88, 22, "", 14, GOLD, BODY, Enum.TextXAlignment.Right)
+	card.accept = phoneAction(c, 10, 112, "Accepter", GREEN, function()
+		remotes.Phone:FireServer("accepter", card.id)
+	end)
+	card.haggle = phoneAction(c, 128, 100, "Négocier", GOLD, function()
+		remotes.Phone:FireServer("negocier", card.id)
+	end)
+	card.refuse = phoneAction(c, 234, 44, "X", RED, function()
+		remotes.Phone:FireServer("refuser", card.id)
+	end)
+	card.cancel = phoneAction(c, 10, 268, "Annuler le contrat", RED, function()
+		remotes.Phone:FireServer("annuler")
+	end)
+	offerCards[i] = card
+end
+
+local TRUST_COLORS = { RED, GOLD, GREEN }
+local function fillCard(card: { [string]: any }, o: any, active: boolean)
+	local contact = Config.Contacts[o.contact]
+	card.id, card.ends = o.id, o.ends
+	card.frame.Visible = true
+	card.avatar.BackgroundColor3 = contact.color
+	card.face.Text = contact.icon
+	card.name.Text = contact.name
+	card.trust.Text = Config.Trust[o.trust].label
+	card.trust.TextColor3 = TRUST_COLORS[o.trust]
+	card.line.Text = if active then "Contrat en cours" else Config.OfferLines[o.line]
+	card.want.Text = `💵 Veut {o.count} billets`
+	card.place.Text = `📍 {Config.DealSpots[o.spot].name}`
+	card.price.Text = "+" .. Config.money(o.price)
+	card.accept.Visible = not active
+	card.haggle.Visible = not active and not o.haggled
+	card.refuse.Visible = not active
+	card.cancel.Visible = active
+end
+
+local function renderPhone(offers: { any }, deal: any)
+	for i, card in ipairs(offerCards) do
+		local o = if deal then (if i == 1 then deal else nil) else offers[i]
+		if o then
+			fillCard(card, o, deal ~= nil)
+		else
+			card.frame.Visible = false
+		end
+	end
+	phoneEmpty.Visible = not deal and #offers == 0
+	phoneBadge.Visible = not deal and #offers > 0
+	phoneBadgeText.Text = tostring(#offers)
+end
+
+local function clockText(ends: number): string
+	local left = math.max(0, math.ceil(ends - workspace:GetServerTimeNow()))
+	return string.format("%d:%02d", left // 60, left % 60)
+end
+
 -- Atelier (boutique) -------------------------------------------------------
 local shop = frame(root, UDim2.new(0.5, 0, 0, 70), UDim2.fromOffset(860, 570), Vector2.new(0.5, 0), PANEL, 22) -- sous l'argent, qui reste visible
 shop.Visible = false
@@ -229,12 +339,33 @@ for order, line in ipairs(shopLines) do
 	}
 end
 
+local function togglePhone(open: boolean?)
+	local show = if open == nil then not phone.Visible else open
+	if show == phone.Visible then
+		return
+	end
+	phone.Visible = show
+	if show then
+		shop.Visible = false
+	end
+	play(click, if show then 1.3 else 0.9)
+end
+phoneButton.Activated:Connect(function()
+	togglePhone()
+end)
+phoneClose.Activated:Connect(function()
+	togglePhone(false)
+end)
+
 local function toggleShop(open: boolean?)
 	local show = if open == nil then not shop.Visible else open
 	if show == shop.Visible then
 		return
 	end
 	shop.Visible = show
+	if show then
+		phone.Visible = false
+	end
 	play(click, if show then 1.2 else 0.9)
 end
 shopButton.Activated:Connect(function()
@@ -246,6 +377,8 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.F then
 		toggleShop()
+	elseif not processed and input.KeyCode == Enum.KeyCode.T then
+		togglePhone()
 	end
 end)
 
@@ -458,7 +591,7 @@ end
 
 -- État reçu du serveur ---------------------------------------------------------
 type State = {
-	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, rush: number?,
+	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
@@ -566,6 +699,7 @@ local function render(s: State)
 	badge.Visible = affordable > 0
 	badgeText.Text = tostring(affordable)
 
+	renderPhone(s.offers, s.deal)
 	raidLayer.Visible = s.raid ~= nil
 	local home = plotFrame(s.plot)
 	if s.raid then
@@ -581,6 +715,14 @@ local function render(s: State)
 	elseif s.tutorial < 3 then
 		goalText.Text = `3. Achète du matériel dans l'atelier ({Config.money(Config.cost("papier", 0))})`
 		pointTo(nil, GOLD)
+	elseif s.deal then
+		if s.bag >= s.deal.count then
+			goalText.Text = `📱 Livre {s.deal.count} billets : {Config.DealSpots[s.deal.spot].name}`
+			pointTo((Config.dealFrame(s.deal.spot) * CFrame.new(0, 2, -4)).Position, rgb(170, 120, 255))
+		else
+			goalText.Text = `📱 Remplis ton sac pour le contrat : {s.bag}/{s.deal.count}`
+			pointTo((home * CFrame.new(0, 2, -11)).Position, GOLD)
+		end
 	else
 		pointTo(nil, GOLD)
 		if heat >= 70 then
@@ -658,7 +800,15 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		play(ping, 1.1)
 	elseif kind == "welcome" then
 		welcome(extra)
+	elseif kind == "phone" then
+		toast(message, rgb(170, 120, 255))
+		task.spawn(play, ping, 1.7)
+		task.delay(0.15, play, ping, 2)
+	elseif kind == "deal" then
+		toast("📱 " .. message, GREEN)
+		play(ping, 1.3)
 	elseif kind == "raid" then
+		togglePhone(false)
 		toggleShop(false)
 	elseif kind == "escaped" then
 		toast(message, GREEN)
@@ -679,6 +829,7 @@ local function fit()
 	rootScale.Scale = scale
 	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
 	local w, h = view.X / scale, view.Y / scale
+	phone.Position = if w > 700 then UDim2.new(1, -14, 0.5, 0) else UDim2.new(0.5, 165, 0.5, 0)
 	local width = math.min(860, w - 24)
 	shop.Size = UDim2.fromOffset(width, math.min(566, h - 80))
 	shopHint.Visible = width > 720
@@ -851,6 +1002,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
+	if phone.Visible then
+		for _, card in ipairs(offerCards) do
+			if card.frame.Visible then
+				card.time.Text = "⏱ " .. clockText(card.ends)
+			end
+		end
+	end
 	updateArrow()
 	local time = workspace:GetServerTimeNow() % 100000
 	for _, w in ipairs(walkers) do

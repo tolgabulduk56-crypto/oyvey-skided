@@ -421,6 +421,81 @@ while state().rush do
 end
 check(workspace.Carte["Client_" .. Config.Buyers[r].id].Beacon.Transparency == 1, "l'heure de pointe se termine")
 
+-- Téléphone : offre, négociation, livraison, piège
+local phoneEvent = place:GetService("ReplicatedStorage").Remotes.Phone
+local function waitOffer()
+	while #state().offers == 0 do
+		run(1)
+	end
+	return state().offers[1]
+end
+local function fillBag(count)
+	go(me, at(me, 0, -16))
+	while state().bag < count do
+		run(1)
+	end
+end
+local function meet(spot)
+	go(me, (Config.dealFrame(spot) * CFrame.new(0, 0, -4)).Position)
+	signal(workspace.Carte["Rendezvous" .. spot].Head.ProximityPrompt, "Triggered"):Fire(me)
+	run(0.3)
+end
+local traps = {}
+for i, t in Config.Trust do
+	traps[i] = t.trap
+	t.trap = 0
+end
+local offer = waitOffer()
+Config.HAGGLE_CHANCE = 1
+local askedPrice = offer.price
+phoneEvent:FireServer("negocier", offer.id)
+run(0.3)
+check(state().offers[1].price == math.floor(askedPrice * Config.HAGGLE_BONUS), "négocier augmente le prix")
+phoneEvent:FireServer("negocier", offer.id)
+run(0.3)
+check(state().offers[1].price == math.floor(askedPrice * Config.HAGGLE_BONUS), "on ne négocie qu'une fois")
+for _, bad in { "accepter", "nimporte" } do
+	phoneEvent:FireServer(bad, 99999)
+end
+phoneEvent:FireServer(12, {})
+run(0.3)
+check(state().deal == nil, "offres inventées refusées")
+client(0.3)
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.T }, false)
+run(80)
+client(0.3)
+snap("hud_telephone", gui)
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.T }, false)
+offer = waitOffer()
+phoneEvent:FireServer("accepter", offer.id)
+run(0.3)
+check(state().deal ~= nil and #state().offers == 0, "accepter une offre ouvre un contrat")
+fillBag(offer.count)
+client(0.3)
+meet(offer.spot % #Config.DealSpots + 1)
+check(state().deal ~= nil, "mauvais point de rendez-vous refusé")
+local before = state()
+meet(offer.spot)
+check(state().deal == nil and state().cash >= before.cash + offer.price and state().bag == before.bag - offer.count, "la livraison est payée")
+offer = waitOffer()
+phoneEvent:FireServer("accepter", offer.id)
+run(Config.DEAL_TIME + 1)
+check(state().deal == nil, "un contrat trop lent est perdu")
+for _, t in Config.Trust do
+	t.trap = 1
+end
+offer = waitOffer()
+phoneEvent:FireServer("accepter", offer.id)
+run(0.3)
+fillBag(offer.count)
+meet(offer.spot)
+check(state().raid ~= nil, "un piège fait venir la police")
+go(me, at(me, 0, 0))
+run(0.5)
+for i, t in Config.Trust do
+	t.trap = traps[i]
+end
+
 -- Joueur « normal » jusqu'à 100 % de réalisme : mesure la durée de la partie
 local start, trips, raids = now, 0, 0
 local milestones, seenTier = {}, 1
