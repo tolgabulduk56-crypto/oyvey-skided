@@ -225,7 +225,20 @@ Config.Counters = {
 	reglages = { title = "Réglages fins", icon = "🎛️", limits = { 10, 20, 35, 50 }, base = 200, growth = 1.38 },
 	trottinette = { title = "Véhicule", icon = "🛵", limits = { 1, 2, 3, 3 }, base = 400, growth = 150 },
 	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
+	-- commerces de la vallée : ils remplissent leur caisse, à relever sur place
+	lavage = { title = "Lavage auto", icon = "🚿", limits = { 0, 3, 5, 5 }, base = 25000, growth = 1.5 },
+	pizzeria = { title = "Pizzeria", icon = "🍕", limits = { 0, 0, 3, 5 }, base = 600000, growth = 1.5 },
+	marche = { title = "Marché fermier", icon = "🥕", limits = { 0, 0, 3, 5 }, base = 4000000, growth = 1.5 },
+	hotel = { title = "Hôtel du lac", icon = "🏨", limits = { 0, 0, 0, 5 }, base = 60000000, growth = 1.5 },
 }
+-- payback : minutes pour se rembourser ; look : point que la façade regarde
+Config.Fronts = {
+	{ id = "lavage", payback = 20, pos = Vector3.new(340, 0, 34), look = Vector3.new(340, 0, 0), color = Color3.fromRGB(80, 170, 230) },
+	{ id = "pizzeria", payback = 25, pos = Vector3.new(-420, 0, 30), look = Vector3.new(-420, 0, 0), color = Color3.fromRGB(214, 74, 60) },
+	{ id = "marche", payback = 40, pos = Vector3.new(280, 0, -442), look = Vector3.new(246, 0, -442), color = Color3.fromRGB(110, 180, 80) },
+	{ id = "hotel", payback = 60, pos = Vector3.new(-276, 0, -330), look = Vector3.new(-318, 0, -330), color = Color3.fromRGB(196, 150, 230) },
+}
+Config.TILL_MINUTES = 12 -- la caisse déborde après ce temps
 Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
 Config.WORKER_BONUS = 0.1 -- vitesse en plus par imprimeur
 Config.TUNE_BONUS = 0.03 -- valeur en plus par réglage
@@ -316,6 +329,7 @@ Config.Trophies = {
 	{ kind = "pointe", icon = "🔥", name = "Opportuniste", text = "ventes à l'heure de pointe", goals = { 2, 10, 40, 120, 400 } },
 	{ kind = "course", icon = "🏁", name = "Pilote", text = "médailles gagnées", goals = { 1, 5, 15, 40, 100 } },
 	{ kind = "lingot", icon = "🪙", name = "Explorateur", text = "lingots trouvés", goals = { 1, 3, 6, 9, 12 } },
+	{ kind = "caisse", icon = "🏪", name = "Patron", text = "caisses relevées", goals = { 1, 10, 40, 150, 500 } },
 }
 
 -- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre
@@ -541,6 +555,15 @@ function Config.cost(id: string, level: number, rebirths: number): number?
 	return math.floor(raw / step + 0.5) * step
 end
 
+-- Argent par minute d'un commerce
+function Config.frontRate(front, level: number, rebirths: number): number
+	local invested = 0
+	for i = 0, level - 1 do
+		invested += Config.cost(front.id, i, rebirths) or 0
+	end
+	return math.floor(invested / front.payback)
+end
+
 function Config.interval(levels: Levels): number
 	local workers = if levels.greve > 0 then 0 else levels.imprimeurs * Config.WORKER_BONUS
 	local speed = 1 + levels.imprimantes * Config.PRINTER_BONUS + workers
@@ -728,6 +751,8 @@ function Config.effect(id: string, level: number): string
 		return if ride then `{ride.icon} {ride.name} : vitesse {ride.speed}` else "À pied"
 	elseif id == "magasinier" then
 		return if level > 0 then "Commande et range tout seul" else "Gère feuilles et encre"
+	elseif id == "lavage" or id == "pizzeria" or id == "marche" or id == "hotel" then
+		return `Niveau {level}`
 	elseif id == "guetteurs" then
 		return `-{math.round(level * Config.LOOKOUT * 100)} % de suspicion`
 	elseif id == "stockage" then

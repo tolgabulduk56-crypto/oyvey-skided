@@ -40,7 +40,7 @@ type Session = {
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
 	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, fixer: { time: number, wait: number, ready: number, model: Model? }?, wear: number, breakAt: number,
 	paint: number, paintAt: number,
-	play: number, playDay: number, gifts: number, riding: Model?, found: { number }, race: { gate: number, at: number }?, raceAt: number, raceBest: number,
+	play: number, playDay: number, gifts: number, riding: Model?, found: { number }, race: { gate: number, at: number }?, raceAt: number, raceBest: number, tills: { [string]: number },
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
@@ -88,7 +88,7 @@ local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
 		tired = s.tired, wanted = s.wanted, broken = s.broken, fixAt = if s.broken and s.fixer then s.fixer.ready else nil,
-		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found, race = s.race, raceBest = s.raceBest,
+		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found, race = s.race, raceBest = s.raceBest, tills = s.tills,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
@@ -121,7 +121,7 @@ local function save(s: Session): boolean
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
 		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
-		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest, raceAt = s.raceAt,
+		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest, raceAt = s.raceAt, tills = table.clone(s.tills),
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -715,6 +715,9 @@ local function buy(s: Session, id: string)
 		end
 		local ride = Config.Rides[level + 1]
 		notice(s, "buy", `{ride.icon} {ride.name} ! Touche V ou bouton ROULER`)
+	elseif s.tills[id] then
+		s.levels[id] = level + 1
+		notice(s, "buy", if level == 0 then `{item.icon} {item.title} : il est à toi ! Relève la caisse sur place` else `{item.icon} {item.title} niveau {level + 1}`)
 	else -- employé : commence tout de suite
 		s.levels[id] = level + 1
 		World.setTeam(s.plot, s.levels)
@@ -1061,6 +1064,9 @@ local function rebirth(s: Session)
 	end
 	setRiding(s, false)
 	s.race = nil
+	for id in pairs(s.tills) do
+		s.tills[id] = 0
+	end
 	applyLevels(s)
 	applyPasses(s)
 	s.cash = Config.StartCash[s.levels.talDepart + 1]
@@ -1248,7 +1254,40 @@ local function stepRace(s: Session)
 	notice(s, "mission", `🏁 Arrivé en {clock}. Trop lent pour une médaille`)
 end
 
+-- Commerces : la caisse se remplit, puis il faut passer la relever
+local function stepFronts(s: Session, dt: number)
+	for _, f in ipairs(Config.Fronts) do
+		local level = s.levels[f.id]
+		if level > 0 then
+			local rate = Config.frontRate(f, level, s.rebirths)
+			local full, had = rate * Config.TILL_MINUTES, s.tills[f.id]
+			if had < full then
+				s.tills[f.id] = math.min(full, had + rate * dt / 60)
+				if s.tills[f.id] >= full then
+					s.dirty = true
+					notice(s, "phone", `{Config.Counters[f.id].icon} {Config.Counters[f.id].title} : la caisse est pleine, passe la relever !`)
+				end
+			end
+		end
+	end
+end
+local function openTill(s: Session, id: string)
+	local info = Config.Counters[id]
+	local amount = math.floor(s.tills[id])
+	if s.levels[id] == 0 then
+		notice(s, "error", `{info.icon} {info.title} : à acheter sur l'ordinateur, onglet Équipe`)
+	elseif amount < 1 then
+		notice(s, "error", "La caisse est vide, reviens plus tard")
+	else
+		s.tills[id] = 0
+		earn(s, amount)
+		progress(s, "caisse", 1)
+		notice(s, "mission", `{info.icon} Caisse relevée : +{Config.money(amount)}`)
+	end
+end
+
 local function step(s: Session, dt: number)
+	stepFronts(s, dt)
 	stepIngots(s)
 	stepRace(s)
 	stepTrouble(s)
@@ -1474,6 +1513,14 @@ local function loadCounts(raw: any, max: number): { [string]: number }
 	return counts
 end
 
+local function loadTills(raw: any, levels: Config.Levels, rebirths: number): { [string]: number }
+	local tills = {}
+	for _, f in ipairs(Config.Fronts) do
+		tills[f.id] = number(type(raw) == "table" and raw[f.id], Config.frontRate(f, levels[f.id], rebirths) * Config.TILL_MINUTES)
+	end
+	return tills
+end
+
 local function loadFound(raw: any): { number }
 	local found = {}
 	if type(raw) == "table" then
@@ -1574,7 +1621,7 @@ local function onPlayer(player: Player)
 		broken = false, wear = 0, breakAt = math.random(Config.BREAK_MIN, Config.BREAK_MAX),
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
-		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = found, race = nil, raceAt = number(d.raceAt, 1e12), raceBest = number(d.raceBest, 1e5),
+		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = found, race = nil, raceAt = number(d.raceAt, 1e12), raceBest = number(d.raceBest, 1e5), tills = loadTills(d.tills, levels, rebirths),
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
@@ -1679,6 +1726,14 @@ for i, buyer in ipairs(buyers) do
 		local s = sessions[player]
 		if s then
 			sell(s, i)
+		end
+	end)
+end
+for id, p in pairs(World.fronts) do
+	p.Triggered:Connect(function(player)
+		local s = sessions[player]
+		if s and near(player, (p.Parent :: BasePart).CFrame.Position, 18) then
+			openTill(s, id)
 		end
 	end)
 end

@@ -1599,6 +1599,72 @@ local function effect(class: string, props: Props)
 	e.Parent = Lighting
 end
 
+-- Commerces : façade colorée, store rayé, comptoir avec la caisse
+World.fronts = {} :: { [string]: ProximityPrompt }
+local function buildFronts(root: Instance)
+	for _, f in ipairs(Config.Fronts) do
+		local info = Config.Counters[f.id]
+		local m = Instance.new("Model")
+		m.Name = "Commerce_" .. f.id
+		local cf = CFrame.lookAt(f.pos, f.look) -- la façade regarde vers -Z
+		local cream, pale = rgb(244, 236, 220), f.color:Lerp(rgb(255, 255, 255), 0.75)
+		local hotel, wash = f.id == "hotel", f.id == "lavage"
+		local w, h, d = if hotel then 40 else 26, if hotel then 30 else 11, if hotel then 18 else 14
+		part(m, Vector3.new(w + 6, 0.4, d + 16), cf * CFrame.new(0, 0, -3), rgb(196, 192, 184), M.Concrete, { CastShadow = false })
+		if wash then -- tunnel ouvert, avec ses rouleaux
+			for _, x in ipairs({ -12.4, 2.4, 12.4 }) do
+				part(m, Vector3.new(1.2, h, d), cf * CFrame.new(x, h / 2, 0), pale, M.SmoothPlastic)
+			end
+			part(m, Vector3.new(9, h, d - 1), cf * CFrame.new(7.4, h / 2, 0.5), cream, M.SmoothPlastic)
+			for i, x in ipairs({ -10.4, 0.4 }) do
+				for _, z in ipairs({ -3, 3 }) do
+					cylinder(m, 1.1, 8, cf * CFrame.new(x, 4.2, z), if i == 1 then rgb(60, 130, 240) else rgb(240, 80, 90), M.Fabric)
+				end
+			end
+			cylinder(m, 1, 9, cf * CFrame.new(-5, 9, 0) * CFrame.Angles(0, math.rad(90), 0), rgb(255, 210, 70), M.Fabric, true)
+		else
+			part(m, Vector3.new(w, h, d), cf * CFrame.new(0, h / 2, 0), cream, if f.id == "marche" then M.WoodPlanks else M.SmoothPlastic)
+			part(m, Vector3.new(4, 7, 0.3), cf * CFrame.new(0, 3.7, -d / 2 - 0.1), f.color, M.Wood)
+			for _, x in ipairs({ -w / 2 + 6, w / 2 - 6 }) do
+				window(m, Vector3.new(7, 4.5, 0.3), cf * CFrame.new(x, 4.6, -d / 2 - 0.1))
+			end
+		end
+		if hotel then
+			for floor = 1, 2 do
+				for i = -2, 2 do
+					window(m, Vector3.new(4.4, 4.4, 0.3), cf * CFrame.new(i * 7.4, 7 + floor * 8, -d / 2 - 0.1))
+					part(m, Vector3.new(5.6, 0.4, 2), cf * CFrame.new(i * 7.4, 4.4 + floor * 8, -d / 2 - 1), pale)
+				end
+			end
+		end
+		part(m, Vector3.new(w + 2, 1, d + 2), cf * CFrame.new(0, h + 0.5, 0), f.color:Lerp(rgb(30, 30, 40), 0.35), M.Slate)
+		for i = 0, 7 do -- store rayé
+			local x = -w / 2 + (i + 0.5) * w / 8
+			part(m, Vector3.new(w / 8, 0.3, 4), cf * CFrame.new(x, 8.4, -d / 2 - 1.9) * CFrame.Angles(math.rad(-18), 0, 0), if i % 2 == 0 then f.color else rgb(255, 255, 255), M.Fabric)
+		end
+		sign(part(m, Vector3.new(math.min(w, 26), 4, 0.8), cf * CFrame.new(0, h + 3, -d / 2 + 0.6), f.color), `{info.icon} {string.upper(info.title)}`, rgb(255, 255, 255), Enum.NormalId.Front)
+		-- comptoir
+		local desk = part(m, Vector3.new(5, 3, 2), cf * CFrame.new(-w / 2 + 6, 1.6, -d / 2 - 6), WOOD, M.Wood)
+		part(m, Vector3.new(2, 1.3, 1.4), cf * CFrame.new(-w / 2 + 6, 3.7, -d / 2 - 6), rgb(60, 64, 76), M.Metal)
+		part(m, Vector3.new(1.4, 0.6, 0.1), cf * CFrame.new(-w / 2 + 6, 3.8, -d / 2 - 6.75), rgb(130, 240, 150), M.Neon)
+		if f.id == "marche" then
+			for i, c in ipairs({ rgb(240, 130, 40), rgb(210, 50, 50), rgb(120, 190, 70) }) do
+				part(m, Vector3.new(3, 1.6, 3), cf * CFrame.new(i * 3.8, 1, -d / 2 - 5), WOOD, M.WoodPlanks)
+				for k = -1, 1 do
+					part(m, Vector3.new(1.1, 1.1, 1.1), cf * CFrame.new(i * 3.8 + k * 0.9, 2.1, -d / 2 - 5 + (k % 2) * 0.7), c, nil, { Shape = Enum.PartType.Ball })
+				end
+			end
+		elseif f.id == "pizzeria" then
+			for _, x in ipairs({ 3, 9 }) do
+				cylinder(m, 1.7, 0.3, cf * CFrame.new(x, 2.8, -d / 2 - 6), rgb(255, 255, 255))
+				cylinder(m, 0.25, 2.6, cf * CFrame.new(x, 1.4, -d / 2 - 6), DARK, M.Metal)
+			end
+		end
+		World.fronts[f.id] = prompt(desk, "Relever la caisse", info.title, 0.3, 12)
+		m.Parent = root
+	end
+end
+
 -- Lingots cachés : chaque client efface ceux qu'il a déjà trouvés
 World.race = nil :: ProximityPrompt?
 World.ingots = {} :: { Vector3 }
@@ -1754,6 +1820,7 @@ function World.build()
 	root.Name = "Carte"
 	buildCity(root)
 	buildValley(root)
+	buildFronts(root)
 	buildIngots(root)
 	World.race = buildRace(root)
 

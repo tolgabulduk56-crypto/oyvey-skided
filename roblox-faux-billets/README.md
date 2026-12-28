@@ -27,6 +27,7 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - L'ordinateur de ta base (touche C) sert à tout acheter, voir ton billet, tes missions et tes cadeaux.
 - Véhicules : trottinette (400 $), moto (maison), voiture de sport (entrepôt). Touche V ou bouton pour rouler, sauf pendant une descente.
 - Carte (touche M) : clients, base, contrat, police. Touche la carte pour poser un repère que la flèche suit.
+- Commerces (ordinateur > Équipe) : lavage auto, pizzeria, marché fermier et hôtel du lac. Leur caisse se remplit en 12 minutes, à relever sur place.
 - 12 lingots cachés dans la vallée : chacun donne +2 % de valeur pour toujours.
 - Course « Grand tour » (arche à l'est de la ville) : médailles or, argent et bronze, récompense toutes les 5 minutes.
 - Météo : sous la pluie, la suspicion monte 20 % moins vite ; il neige près des montagnes.

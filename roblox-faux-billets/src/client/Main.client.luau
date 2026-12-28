@@ -257,7 +257,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, race: { gate: number, at: number }?, raceBest: number, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, race: { gate: number, at: number }?, raceBest: number, tills: { [string]: number }, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -409,7 +409,7 @@ local TABS = {
 	{ id = "accueil", icon = "🏠", name = "Accueil", title = "Bloxie OS" },
 	{ id = "materiel", icon = "🔧", name = "Matériel", title = "Commande ton matériel" },
 	{ id = "fournitures", icon = "📦", name = "Stock", title = "Commande tes fournitures" },
-	{ id = "equipe", icon = "👷", name = "Équipe", title = "Embauche ton équipe" },
+	{ id = "equipe", icon = "👷", name = "Équipe", title = "Équipe et commerces" },
 	{ id = "succes", icon = "🏆", name = "Succès", title = "Succès et codes promo" },
 	{ id = "talents", icon = "🧬", name = "Talents", title = "Talents permanents" },
 	{ id = "robux", icon = "👑", name = "Boutique", title = "Pass et packs d'argent" },
@@ -477,7 +477,7 @@ local function addRow(tab: string, id: string, icon: string, color: Color3, step
 		elseif not cost then
 			paint("MAX", GOLD, INK)
 		elseif blocked then
-			paint(`🔒 Base\n{blocked}`, SOFT, MUTED)
+			paint(if string.sub(blocked, 1, 4) == "Base" then `🔒 {blocked}` else `🔒 Base {blocked}`, SOFT, MUTED)
 		else
 			local can = s.cash >= cost
 			paint(`{verb}\n{Config.money(cost)}`, if can then GREEN else SOFT, if can then INK else MUTED)
@@ -603,6 +603,22 @@ do -- code promo
 	paint("Valider", GREEN, INK)
 	table.insert(rows, { tab = "succes", frame = row, update = function()
 		return false
+	end })
+end
+local mapFronts: { [string]: TextLabel } = {}
+for _, front in ipairs(Config.Fronts) do
+	local id = front.id
+	local info = Config.Counters[id]
+	local row, parts, _, setPips, offer = addRow("equipe", id, info.icon, front.color, Config.maxLevel(id), buyer(id))
+	table.insert(rows, { tab = "equipe", frame = row, update = function(s)
+		local level = s.levels[id]
+		local cost = Config.cost(id, level, s.rebirths)
+		local rate = Config.frontRate(front, level, s.rebirths)
+		parts.name.Text = info.title
+		parts.now.Text = if level > 0 then `Caisse {Config.money(math.floor(s.tills[id]))} / {Config.money(rate * Config.TILL_MINUTES)}` else "Rapporte tout seul, dans la vallée"
+		parts.nextUp.Text = if cost then `> {Config.money(Config.frontRate(front, level + 1, s.rebirths))}/min` else `{Config.money(rate)}/min`
+		setPips(level)
+		return offer(s, cost, Config.blockedBy(id, level, s.levels.base), if level > 0 then "Agrandir" else "Acheter")
 	end })
 end
 do -- salaires
@@ -878,6 +894,10 @@ do
 		for i, spot in ipairs(Config.BuyerSpots) do
 			mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
 		end
+		for _, front in ipairs(Config.Fronts) do
+			mapFronts[front.id] = mapIcon(Config.Counters[front.id].icon, 22)
+			mapFronts[front.id].Position = onMap(front.pos.X, front.pos.Z)
+		end
 		mapIcon("🏁", 20).Position = onMap(Config.raceGates()[1].X, Config.raceGates()[1].Z)
 		mapIcon("✈️", 17).Position = onMap(Config.AirportSpot.X, Config.AirportSpot.Z)
 		for _, pin in ipairs({ { "base", "🏠", 26 }, { "rdv", "📱", 26 }, { "mallette", "💼", 26 }, { "police", "🚓", 24 }, { "repere", "🚩", 26 }, { "moi", "🔵", 20 } }) do
@@ -913,6 +933,9 @@ do
 		end
 		pin("police", chase)
 		pin("repere", worldMap.marker)
+		for id, icon in pairs(mapFronts) do
+			icon.TextTransparency = if s.levels[id] > 0 then 0 else 0.55 -- pas encore acheté : pâle
+		end
 		ingotText.Text = `🪙 Lingots cachés : {#s.found}/{#Config.Ingots}  (+{#s.found * 2} % de valeur)`
 	end
 	local function toggleMap(open: boolean?)

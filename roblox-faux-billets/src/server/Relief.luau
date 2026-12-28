@@ -16,6 +16,7 @@ Relief.WATER = WATER
 -- Zones plates : centre x, z, demi-tailles, fondu vers les collines
 local FLAT = {
 	{ -505, 0, 90, 105, 40 }, { 60, 420, 118, 118, 30 }, { 240, -395, 115, 62, 40 }, { -318, -330, 22, 26, 25 },
+	{ 340, 30, 22, 22, 20 }, { -420, 28, 18, 18, 14 }, { 280, -442, 20, 20, 20 }, { -276, -330, 26, 30, 25 }, -- commerces
 }
 local FIELDS = { -- champs de la ferme
 	{ 160, -420, 28, 30, M.Ground }, { 224, -420, 28, 30, M.LeafyGrass }, { 160, -362, 28, 22, M.Sandstone },

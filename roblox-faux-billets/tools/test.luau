@@ -825,6 +825,31 @@ print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} vent
 check(plotOf(me):FindFirstChild("Tapis") ~= nil and not plotOf(me):GetAttribute("Petite"), "le tapis arrive avec les vraies machines")
 check(repairs > 0, "les pannes arrivent et se réparent")
 check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
+do -- commerces : acheter, laisser tourner, relever
+	local home = me.Character.HumanoidRootPart.CFrame.Position
+	local front = Config.Fronts[1]
+	assert(state().levels.lavage == 0, "lavage déjà acheté")
+	buyEvent:FireServer("lavage")
+	run(0.2)
+	check(state().levels.lavage == 1, "un commerce s'achète")
+	local prompt = workspace.Carte.Commerce_lavage:FindFirstChildWhichIsA("ProximityPrompt", true)
+	local spot = prompt.Parent.CFrame.Position
+	signal(prompt, "Triggered"):Fire(me)
+	run(60)
+	check(not state().stats.caisse or state().stats.caisse == 0, "caisse impossible à relever de loin")
+	go(me, spot)
+	run(0.1)
+	local rate = Config.frontRate(front, 1, state().rebirths)
+	signal(prompt, "Triggered"):Fire(me)
+	run(0.1)
+	check(state().stats.caisse == 1 and state().tills.lavage < rate / 20 and rate > 0, "la caisse se relève")
+	run(Config.TILL_MINUTES * 60 + 60)
+	signal(prompt, "Triggered"):Fire(me)
+	run(0.1)
+	check(state().stats.caisse == 2, "caisse pleine relevée")
+	go(me, home - Vector3.new(0, 3, 0))
+	run(0.2)
+end
 print(`      équipe : {state().levels.imprimeurs} imprimeurs, {state().levels.guetteurs} guetteurs, {state().levels.imprimantes} imprimantes`)
 go(me, at(me, 30, 60))
 client(0.3)
@@ -1153,6 +1178,27 @@ do -- course autour de la vallée
 		return false
 	end
 	print(string.format("      tour de la vallée : %d studs", length))
+end
+do -- commerces
+	for _, f in Config.Fronts do
+		local cf = CFrame.lookAt(f.pos, f.look)
+		local shop = workspace.Carte["Commerce_" .. f.id]
+		for _, d in workspace.Carte:GetDescendants() do
+			if d:IsA("BasePart") and d.CanCollide and d.Size.Y > 1.2 and not d:IsDescendantOf(shop) then
+				local gap = cf:PointToObjectSpace(d.CFrame.Position)
+				local wide = if f.id == "hotel" then 23 else 16
+				assert(math.abs(gap.X) > wide or gap.Z > 9 or gap.Z < -16 or d.CFrame.Position.Y > 40, `{f.id} gêné par {d.Name} dans {d.Parent.Name}`)
+			end
+		end
+	end
+	local prompt = workspace.Carte.Commerce_lavage:FindFirstChildWhichIsA("ProximityPrompt", true)
+	local before = state().stats.caisse
+	check(state().levels.lavage == 0, "les commerces repartent à zéro avec une nouvelle identité")
+	go(me, prompt.Parent.CFrame.Position)
+	run(60)
+	signal(prompt, "Triggered"):Fire(me)
+	run(0.1)
+	check(state().stats.caisse == before, "caisse fermée sans l'acheter")
 end
 do -- lingots cachés
 	local value = Config.billValue(state().levels, state().rebirths)
