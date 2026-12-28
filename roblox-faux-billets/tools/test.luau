@@ -830,6 +830,37 @@ local function press(what)
 	buyEvent:FireServer(what)
 	run(0.3)
 end
+local slow = Config.interval(state().levels)
+press("talent:talVitesse")
+check(state().levels.talVitesse == 1 and Config.interval(state().levels) < slow, "un point de talent accélère la presse")
+press("talent:talVitesse")
+press("talent:passVip")
+check(state().levels.talVitesse == 1 and state().levels.passVip == 0, "pas de talent sans point")
+press("peinture")
+local wall = plotOf(me).Murs.Mur.Color
+check(state().paint == 2 and math.abs(wall.B - Config.Paints[2].color.B) < 0.01, "les murs changent de couleur")
+for _ = 1, 6 do
+	run(0.3)
+	press("peinture")
+end
+check(state().paint == 1, "la peinture or est réservée aux VIP")
+run(0.3)
+press("peinture")
+local case
+for _ = 1, 300 do
+	case = workspace:FindFirstChild("Mallette")
+	if case then
+		break
+	end
+	run(1)
+end
+check(case ~= nil, "une mallette apparaît en ville")
+do
+	local cash = state().cash
+	go(me, case:FindFirstChildWhichIsA("BasePart").CFrame.Position)
+	run(1)
+	check(state().cash >= cash + Config.cargo(state().levels, 1) and not workspace:FindFirstChild("Mallette"), "la mallette est ramassée")
+end
 check((state().trophies.vendre or 0) == 0 and state().stats.vendre > 200, "les statistiques survivent à la renaissance")
 local before = state().cash
 press("succes:vendre")
@@ -910,9 +941,9 @@ run(10)
 check(decision == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "achat non validé si la sauvegarde échoue")
 storeDown = false
 client(0.3)
-for _, tab in { "succes", "robux", "equipe", "fournitures" } do
+for _, tab in { "succes", "talents", "robux", "equipe", "fournitures" } do
 	for _, b in gui:GetDescendants() do
-		if b.ClassName == "TextButton" and ((tab == "succes" and string.find(b.Text, "🏆 Succès", 1, true)) or (tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
+		if b.ClassName == "TextButton" and ((tab == "succes" and string.find(b.Text, "🏆 Succès", 1, true)) or (tab == "talents" and string.find(b.Text, "🧬", 1, true)) or (tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
 			signal(b, "Activated"):Fire()
 		end
 	end
@@ -932,6 +963,7 @@ run(1)
 place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
 run(1)
 check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
+check(state().levels.talVitesse == 1 and state().paint == 2, "talents et peinture sont sauvegardés")
 check(state().trophies.vendre >= 1 and state().stats.vendre > 200 and state().levels.trottinette == 1 and state().giftAt, "succès et trottinette gardés, cadeaux remis à zéro le lendemain")
 before = state().sheets
 press("code:BIENVENUE")

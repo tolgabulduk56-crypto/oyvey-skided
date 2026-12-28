@@ -37,6 +37,7 @@ type Session = {
 	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
 	sheets: number, ink: number, orders: { Order }, layout: Config.Layout, passes: { [string]: boolean },
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
+	talents: { [string]: number }, paint: number, paintAt: number,
 	play: number, playDay: number, gifts: number, riding: Model?,
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
@@ -79,7 +80,7 @@ end
 local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
-		stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
+		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
@@ -111,7 +112,7 @@ local function save(s: Session): boolean
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, rebirths = s.rebirths, total = s.total,
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
-		stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
+		talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
 		play = s.play, playDay = s.playDay, gifts = s.gifts,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
@@ -177,7 +178,7 @@ local function refreshBox(s: Session)
 end
 
 local function applyLevels(s: Session)
-	s.plot.layout = s.layout
+	s.plot.layout, s.plot.paint = s.layout, s.paint
 	World.setBase(s.plot, s.levels.base)
 	for _, line in ipairs(Config.Lines) do
 		World.setGear(s.plot, line.id, s.levels[line.id])
@@ -190,6 +191,9 @@ local function applyLevels(s: Session)
 end
 
 local function applyPasses(s: Session)
+	for _, talent in ipairs(Config.Talents) do
+		s.levels[talent.key] = s.talents[talent.key] or 0
+	end
 	for _, pass in ipairs(Config.Passes) do
 		s.levels[pass.key] = if s.passes[pass.key] then 1 else 0
 	end
@@ -264,6 +268,7 @@ local function rollGold(s: Session, count: number, chance: number)
 	if s.levels.passChance > 0 then
 		chance *= 3
 	end
+	chance *= 1 + s.levels.talChance * 0.4
 	local found = 0
 	for _ = 1, count do
 		if math.random() < chance then
@@ -542,6 +547,37 @@ local function claimTrophy(s: Session, kind: string)
 	end
 end
 
+local function learn(s: Session, key: string)
+	for _, talent in ipairs(Config.Talents) do
+		if talent.key == key then
+			local level = s.talents[key] or 0
+			if level >= Config.TALENT_MAX then
+				notice(s, "error", "Talent déjà au maximum")
+			elseif Config.talentPoints(s.levels, s.rebirths) < 1 then
+				notice(s, "error", "Change d'identité à l'aéroport pour gagner un point")
+			else
+				s.talents[key] = level + 1
+				applyPasses(s)
+				notice(s, "buy", `{talent.icon} {talent.name} : {Config.talentText(talent, level + 1)}`)
+			end
+		end
+	end
+end
+
+local function repaint(s: Session)
+	if os.clock() - s.paintAt < 0.4 then
+		return
+	end
+	s.paintAt = os.clock()
+	s.paint = s.paint % #Config.Paints + 1
+	if Config.Paints[s.paint].vip and s.levels.passVip == 0 then
+		s.paint = 1
+	end
+	s.plot.paint = s.paint
+	World.setBase(s.plot, s.levels.base)
+	s.dirty = true
+end
+
 local function claimGift(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	if not gift then
@@ -585,6 +621,12 @@ local function buy(s: Session, id: string)
 		return
 	elseif string.sub(id, 1, 5) == "code:" then
 		useCode(s, string.sub(id, 6, 40))
+		return
+	elseif string.sub(id, 1, 7) == "talent:" then
+		learn(s, string.sub(id, 8))
+		return
+	elseif id == "peinture" then
+		repaint(s)
 		return
 	elseif id == "cadeau" then
 		claimGift(s)
@@ -957,7 +999,8 @@ local function rebirth(s: Session)
 	setRiding(s, false)
 	applyLevels(s)
 	applyPasses(s)
-	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} pour toujours`)
+	s.cash = Config.StartCash[s.levels.talDepart + 1]
+	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} et 1 point de talent`)
 	task.spawn(save, s)
 end
 
@@ -1062,6 +1105,7 @@ local function releasePlot(plot: World.Plot)
 	plot.model:SetAttribute("Running", false)
 	plot.model:SetAttribute("Tier", 1)
 	plot.onMove = nil
+	plot.paint = 1
 	plot.layout, plot.orders = {}, {}
 	World.setPrinters(plot, 0)
 	World.setTeam(plot, Config.newLevels())
@@ -1259,6 +1303,11 @@ local function onPlayer(player: Player)
 	for key in pairs(passes) do
 		levels[key] = 1
 	end
+	local talents = {}
+	for _, talent in ipairs(Config.Talents) do
+		talents[talent.key] = number(type(d.talents) == "table" and d.talents[talent.key], Config.TALENT_MAX)
+		levels[talent.key] = talents[talent.key]
+	end
 	local capacity = Config.capacity(levels)
 	local rebirths = number(d.rebirths, 1e6)
 	local bag = number(d.bag, capacity)
@@ -1272,6 +1321,7 @@ local function onPlayer(player: Player)
 		sheets = if d.sheets == nil then Config.START_SUPPLIES else number(d.sheets, 1e6),
 		ink = if d.ink == nil then Config.START_SUPPLIES else number(d.ink, 1e6),
 		orders = loadOrders(d.orders, levels), layout = loadLayout(d.layout, levels), passes = passes,
+		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, 3), codes = loadReceipts(d.codes), codeAt = 0,
 		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil,
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
@@ -1523,6 +1573,39 @@ task.spawn(function()
 	end
 end)
 
+-- Mallettes perdues : la première personne à la toucher la garde
+task.spawn(function()
+	while true do
+		task.wait(Config.LOOT_EVERY - Config.LOOT_TIME)
+		local position = Config.LootSpots[math.random(#Config.LootSpots)]
+		local model = World.loot(position)
+		for _, s in pairs(sessions) do
+			notice(s, "parcel", "💼 Une mallette est tombée en ville ! Suis le rayon doré")
+		end
+		local limit = os.clock() + Config.LOOT_TIME
+		local winner: Session? = nil
+		while not winner and os.clock() < limit do
+			task.wait(0.2)
+			for _, s in pairs(sessions) do
+				if not winner and not s.raid and near(s.player, position, 7) then
+					winner = s
+				end
+			end
+		end
+		model:Destroy()
+		if winner then
+			local reward = Config.cargo(winner.levels, winner.rebirths)
+			earn(winner, reward)
+			notice(winner, "sell", `+{Config.money(reward)}`)
+			for _, s in pairs(sessions) do
+				if s ~= winner then
+					notice(s, "parcel", `💼 {winner.player.DisplayName} a trouvé la mallette`)
+				end
+			end
+		end
+	end
+end)
+
 -- Tableau des plus riches
 local names: { [string]: string } = {}
 task.spawn(function()
@@ -1551,9 +1634,14 @@ task.spawn(function()
 end)
 
 local startedAt = os.clock() - 60 -- commence en début de matinée
+local timeAt = 0
 while true do
 	local dt = math.min(task.wait(TICK), 1)
-	local dark = World.setTime(os.clock() - startedAt)
+	local dark = night
+	if os.clock() - timeAt >= 0.5 then -- deux fois par seconde suffit
+		timeAt = os.clock()
+		dark = World.setTime(timeAt - startedAt)
+	end
 	if dark ~= night then
 		night = dark
 		for _, s in pairs(sessions) do

@@ -207,7 +207,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
+	paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -339,6 +339,7 @@ local TABS = {
 	{ id = "fournitures", name = "📦 Stock", title = "Commande tes fournitures" },
 	{ id = "equipe", name = "👷 Équipe", title = "Embauche ton équipe" },
 	{ id = "succes", name = "🏆 Succès", title = "Succès et codes promo" },
+	{ id = "talents", name = "🧬 Talents", title = "Talents permanents" },
 	{ id = "robux", name = "👑 Boutique", title = "Pass et packs d'argent" },
 }
 local currentTab = "materiel"
@@ -451,6 +452,35 @@ for _, c in ipairs({
 		parts.nextUp.Text = if cost then `> {Config.effect(id, level + 1)}` else ""
 		setPips(level)
 		return offer(s, cost, Config.blockedBy(id, level, s.levels.base), c[4] :: string)
+	end })
+end
+for _, talent in ipairs(Config.Talents) do
+	local row, parts, paint, setPips = addRow("talents", talent.key, talent.icon, rgb(178, 150, 255), Config.TALENT_MAX, buyer("talent:" .. talent.key))
+	table.insert(rows, { tab = "talents", frame = row, update = function(s)
+		local level = s.levels[talent.key]
+		parts.name.Text = talent.name
+		parts.now.Text = if level > 0 then Config.talentText(talent, level) else "Pas encore appris"
+		parts.nextUp.Text = if level < Config.TALENT_MAX then `> {Config.talentText(talent, level + 1)}` else ""
+		setPips(level)
+		if level >= Config.TALENT_MAX then
+			paint("MAX", GOLD, INK)
+		elseif Config.talentPoints(s.levels, s.rebirths) > 0 then
+			paint("Apprendre (1 point)", GREEN, INK)
+		else
+			paint("1 point requis", SOFT, MUTED)
+		end
+		return false
+	end })
+end
+do -- peinture
+	local row, parts, paint = addRow("materiel", "peinture", "🖌️", rgb(230, 140, 175), 0, buyer("peinture"))
+	table.insert(rows, { tab = "materiel", frame = row, update = function(s)
+		local current = Config.Paints[s.paint]
+		parts.name.Text = "Peinture"
+		parts.now.Text = `Murs : {current.name}`
+		parts.nextUp.Text = "La couleur or est réservée aux VIP"
+		paint("Changer, gratuit", current.color or GREEN, if current.name == "Noir" then WHITE else INK)
+		return false
 	end })
 end
 local trophyReady = 0
@@ -576,7 +606,7 @@ for _, product in ipairs(Config.Products) do
 	end)
 end
 
-local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 340), BackgroundTransparency = 1 })
+local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(12, 14), Size = UDim2.fromOffset(136, 400), BackgroundTransparency = 1 })
 local tabButtons = {}
 local function showTab(id: string)
 	currentTab = id
@@ -1070,6 +1100,8 @@ local function render(s: State)
 		end
 	end
 	tabButtons.succes.Text = if trophyReady > 0 then `🏆 Succès ({trophyReady})` else "🏆 Succès"
+	local points = Config.talentPoints(s.levels, s.rebirths)
+	tabButtons.talents.Text = if points > 0 then `🧬 Talents ({points})` else "🧬 Talents"
 	rideOwned = s.levels.trottinette > 0
 	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0))
 	rideCaption.TextSize = if s.riding then 12 else 15
@@ -1305,16 +1337,22 @@ local function makeBills(belt: Belt)
 	end
 end
 
--- Employés et imprimantes en mouvement. Garde la position de départ de chaque modèle.
-local restPose: { [Model]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+-- Employés et imprimantes en mouvement. La position de départ est notée sur le modèle lui-même.
+local function restOf(m: Model): CFrame
+	local rest = m:GetAttribute("Repos")
+	if not rest then
+		rest = m:GetPivot()
+		m:SetAttribute("Repos", rest)
+	end
+	return rest
+end
 local function animate(belt: Belt, time: number)
 	local running = belt.model:GetAttribute("Running")
 	local team = belt.model:FindFirstChild("Equipe")
 	local printers = belt.model:FindFirstChild("Imprimantes")
 	for i, m in ipairs(team and team:GetChildren() or {}) do
 		if m:IsA("Model") then
-			local rest = restPose[m] or m:GetPivot()
-			restPose[m] = rest
+			local rest = restOf(m)
 			if team and team:GetAttribute("Greve") then
 				m:PivotTo(rest)
 			elseif m.Name == "Imprimeur" then
@@ -1327,8 +1365,7 @@ local function animate(belt: Belt, time: number)
 	end
 	for i, m in ipairs(printers and printers:GetChildren() or {}) do
 		if m:IsA("Model") then
-			local rest = restPose[m] or m:GetPivot()
-			restPose[m] = rest
+			local rest = restOf(m)
 			m:PivotTo(if running then rest * CFrame.new(math.sin(time * 31 + i) * 0.04, 0, 0) else rest)
 		end
 	end

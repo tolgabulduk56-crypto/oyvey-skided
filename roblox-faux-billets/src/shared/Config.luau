@@ -154,6 +154,36 @@ Config.Gifts = {
 	{ at = 3, cargos = 1 }, { at = 8, cargos = 2 }, { at = 15, cargos = 3 }, { at = 25, cargos = 4 }, { at = 40, cargos = 6 },
 }
 
+-- Talents : un point par changement d'identité, gardés pour toujours
+Config.TALENT_MAX = 5
+Config.Talents = {
+	{ key = "talVitesse", icon = "⚡", name = "Mains rapides", text = "+%d %% de vitesse", per = 10 },
+	{ key = "talSac", icon = "🎒", name = "Grandes poches", text = "+%d %% de sac et de caisse", per = 10 },
+	{ key = "talDiscret", icon = "🥷", name = "Discrétion", text = "-%d %% de suspicion", per = 8 },
+	{ key = "talChance", icon = "🍀", name = "Chanceux", text = "+%d %% de billets en or", per = 40 },
+	{ key = "talValeur", icon = "💎", name = "Beau parleur", text = "+%d %% de valeur", per = 10 },
+	{ key = "talDepart", icon = "🧳", name = "Économies", text = "Commence avec %s", per = 0 },
+}
+Config.StartCash = { 0, 500, 2500, 10000, 40000, 150000 } -- selon le talent Économies
+
+-- Mallettes perdues en ville : la première personne sur place gagne un sac plein
+Config.LOOT_EVERY = 120
+Config.LOOT_TIME = 75
+Config.LootSpots = {}
+for _, x in ipairs({ -185, -140, -62, 62, 140, 185 }) do
+	for _, z in ipairs({ -102, -23, 23, 102 }) do
+		table.insert(Config.LootSpots, Vector3.new(x, 0, z))
+	end
+end
+
+-- Peinture des murs de la base (la première garde la couleur d'origine)
+Config.Paints = {
+	{ name = "D'origine" }, { name = "Bleu", color = Color3.fromRGB(80, 130, 200) }, { name = "Vert", color = Color3.fromRGB(90, 160, 100) },
+	{ name = "Rose", color = Color3.fromRGB(230, 140, 175) }, { name = "Violet", color = Color3.fromRGB(130, 95, 190) },
+	{ name = "Blanc", color = Color3.fromRGB(235, 235, 235) }, { name = "Noir", color = Color3.fromRGB(45, 45, 52) },
+	{ name = "Or", color = Color3.fromRGB(230, 180, 60), vip = true },
+}
+
 -- Succès : trois paliers chacun, récompense en sacs pleins
 Config.TrophyRewards = { 2, 4, 8 }
 Config.Trophies = {
@@ -286,6 +316,9 @@ function Config.newLevels(): Levels
 	for _, pass in ipairs(Config.Passes) do
 		levels[pass.key] = 0
 	end
+	for _, talent in ipairs(Config.Talents) do
+		levels[talent.key] = 0
+	end
 	levels.greve = 0
 	return levels
 end
@@ -316,6 +349,7 @@ end
 
 function Config.billValue(levels: Levels, rebirths: number): number
 	local value = math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
+	value = math.floor(value * (1 + levels.talValeur * 0.1) + 0.001)
 	if levels.passArgent > 0 then
 		value *= 2
 	end
@@ -372,11 +406,11 @@ function Config.interval(levels: Levels): number
 	if levels.passTurbo > 0 then
 		speed *= 1.5
 	end
-	return Config.PrintInterval[levels.presse + 1] / speed
+	return Config.PrintInterval[levels.presse + 1] / (speed * (1 + levels.talVitesse * 0.1))
 end
 
 function Config.capacity(levels: Levels): number
-	return Config.Capacity[levels.stockage + 1] * (if levels.passSac > 0 then 2 else 1)
+	return math.floor(Config.Capacity[levels.stockage + 1] * (if levels.passSac > 0 then 2 else 1) * (1 + levels.talSac * 0.1) + 0.5)
 end
 
 -- Billets par seconde vendus tout seuls.
@@ -385,7 +419,7 @@ function Config.deliveryRate(levels: Levels): number
 end
 
 function Config.lookout(levels: Levels): number
-	return 1 - (if levels.greve > 0 then 0 else levels.guetteurs * Config.LOOKOUT)
+	return (1 - (if levels.greve > 0 then 0 else levels.guetteurs * Config.LOOKOUT)) * (1 - levels.talDiscret * 0.08)
 end
 
 function Config.workers(levels: Levels): number
@@ -502,6 +536,20 @@ function Config.heatGain(buyer, levels: Levels, count: number): number
 	local lawyer = 1 - Config.LAWYER * levels.avocat
 	local fill = math.clamp(count / Config.capacity(levels), 0.25, 1)
 	return buyer.heat * trust * lawyer * fill * Config.lookout(levels)
+end
+
+function Config.talentText(talent, level: number): string
+	local value: any = if talent.per > 0 then level * talent.per else Config.money(Config.StartCash[level + 1])
+	return string.format(talent.text, value)
+end
+
+-- Points de talent encore libres
+function Config.talentPoints(levels: Levels, rebirths: number): number
+	local spent = 0
+	for _, talent in ipairs(Config.Talents) do
+		spent += levels[talent.key]
+	end
+	return math.max(0, rebirths - spent)
 end
 
 function Config.effect(id: string, level: number): string

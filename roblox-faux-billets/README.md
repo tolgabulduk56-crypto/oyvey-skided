@@ -26,6 +26,9 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Trottinette (400 $) : touche V ou bouton pour rouler, sauf pendant une descente.
 - La nuit, les ventes attirent 30 % de suspicion en moins.
 - Cinq cadeaux par jour selon ton temps de jeu, et des succès à réclamer dans l'atelier.
+- Chaque changement d'identité donne un point de talent, gardé pour toujours.
+- Une mallette perdue tombe en ville toutes les 2 minutes : suis le rayon doré.
+- La peinture de ta base se change gratuitement dans l'atelier.
 - Téléphone (bouton OFFRES ou touche T) : des contrebandiers proposent des contrats. Accepte,
   négocie une fois ou refuse, puis livre au point de rendez-vous. Attention aux contacts louches.
 - Lumière bleue (bouton 🔦 ou touche G) : montre les marques cachées du billet.

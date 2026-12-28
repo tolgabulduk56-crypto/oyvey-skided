@@ -271,7 +271,7 @@ export type Plot = {
 	cf: CFrame,
 	sign: TextLabel,
 	info: TextLabel,
-	layout: Config.Layout, orders: { [string]: string }, onMove: ((Player, string) -> ())?,
+	paint: number, layout: Config.Layout, orders: { [string]: string }, onMove: ((Player, string) -> ())?,
 	printers: Folder, team: Folder, parcels: Part, parcelTape: Part, parcelGui: BillboardGui, parcelLabel: TextLabel, parcelPrompt: ProximityPrompt,
 	base: number, shell: Model, front: Part, screen: Part, infoPart: Part,
 	baseTitle: TextLabel, basePrice: TextLabel, basePrompt: ProximityPrompt,
@@ -324,11 +324,11 @@ end
 local function walls(m: Instance, cf: CFrame, half: number, back: number, h: number, color: Color3, material: Enum.Material, floor: Color3, floorMaterial: Enum.Material, trim: Color3)
 	local depth, mid = back + 24, (back - 24) / 2
 	part(m, Vector3.new(half * 2, 1, depth), cf * CFrame.new(0, -0.4, mid), floor, floorMaterial, { Name = "Floor" })
-	part(m, Vector3.new(half * 2, h, 1), cf * CFrame.new(0, h / 2, back), color, material)
+	part(m, Vector3.new(half * 2, h, 1), cf * CFrame.new(0, h / 2, back), color, material, { Name = "Mur" })
 	local side = half - 11
 	for _, x in ipairs({ -1, 1 }) do
-		part(m, Vector3.new(1, h, depth), cf * CFrame.new(x * half, h / 2, mid), color, material)
-		part(m, Vector3.new(side, h, 1), cf * CFrame.new(x * (11 + side / 2), h / 2, -24), color, material)
+		part(m, Vector3.new(1, h, depth), cf * CFrame.new(x * half, h / 2, mid), color, material, { Name = "Mur" })
+		part(m, Vector3.new(side, h, 1), cf * CFrame.new(x * (11 + side / 2), h / 2, -24), color, material, { Name = "Mur" })
 		part(m, Vector3.new(1.8, 1, depth), cf * CFrame.new(x * half, h + 0.4, mid), trim, M.Metal)
 	end
 	part(m, Vector3.new(half * 2 + 1.6, 1, 1.8), cf * CFrame.new(0, h + 0.4, back), trim, M.Metal)
@@ -530,6 +530,14 @@ function World.setBase(plot: Plot, level: number)
 	plot.base = level
 	plot.shell:ClearAllChildren()
 	shells[level + 1](plot.shell, plot.cf, half, h, info.back)
+	local paint = Config.Paints[plot.paint].color
+	if paint then
+		for _, d in ipairs(plot.shell:GetChildren()) do
+			if d.Name == "Mur" then
+				(d :: Part).Color = paint
+			end
+		end
+	end
 	part(plot.shell, Vector3.new(22, 0.06, 3), plot.cf * CFrame.new(0, 0.13, -22), rgb(80, 210, 120), M.Neon, { CanCollide = false, Transparency = 0.35 })
 	plot.front.Size = Vector3.new(math.min(half * 2, 44), 4.4, 1.4)
 	plot.front.CFrame = plot.cf * CFrame.new(0, h - (if level == 0 then -1.8 else 1), -24.6)
@@ -738,7 +746,7 @@ function World.makePlot(root: Instance, index: number): Plot
 	handPrompt.Enabled = false
 
 	local plot: Plot = {
-		index = index, model = model, cf = cf, base = 0, layout = {}, orders = {}, onMove = nil,
+		index = index, model = model, cf = cf, base = 0, paint = 1, layout = {}, orders = {}, onMove = nil,
 		printers = printers, team = team, parcels = parcels, parcelTape = tape, parcelGui = parcelGui, parcelLabel = parcelLabel, parcelPrompt = parcelPrompt,
 		shell = shellModel, front = front, screen = screen, infoPart = infoPart,
 		baseTitle = baseTitle, basePrice = basePrice, basePrompt = basePrompt, sign = signLabel, info = info, stations = {},
@@ -1135,6 +1143,22 @@ function World.setTime(seconds: number): boolean
 		Lighting.OutdoorAmbient = if night then rgb(96, 100, 146) else rgb(140, 138, 150)
 	end
 	return night
+end
+
+-- Mallette perdue, visible de loin
+function World.loot(position: Vector3): Model
+	local m = Instance.new("Model")
+	m.Name = "Mallette"
+	local cf = CFrame.new(position + Vector3.new(0, 1.2, 0))
+	local case = part(m, Vector3.new(3.4, 2.2, 1), cf, rgb(110, 66, 40), M.Leather, { CanCollide = false })
+	part(m, Vector3.new(1.2, 0.3, 0.4), cf * CFrame.new(0, 1.3, 0), rgb(60, 40, 30), nil, { CanCollide = false })
+	part(m, Vector3.new(3.5, 0.3, 1.1), cf * CFrame.new(0, 0.3, 0), rgb(255, 206, 70), M.Metal, { CanCollide = false })
+	part(m, Vector3.new(1.4, 90, 1.4), cf * CFrame.new(0, 45, 0), rgb(255, 220, 100), M.Neon, { CanCollide = false, CanQuery = false, CastShadow = false, Transparency = 0.6 })
+	local g = billboard(case, 5, 14, 2.4, 600)
+	g.AlwaysOnTop = true
+	billboardText(g, "Title", 0, 1, "💼 Mallette perdue", rgb(255, 220, 100))
+	m.Parent = workspace
+	return m
 end
 
 -- Trottinette fixée sous le joueur
