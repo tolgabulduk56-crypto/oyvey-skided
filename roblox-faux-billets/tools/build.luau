@@ -29,6 +29,7 @@ shared.Name = "Shared"
 shared.Parent = game:GetService("ReplicatedStorage")
 script("ModuleScript", "Config", "src/shared/Config.luau", shared)
 script("ModuleScript", "BillArt", "src/shared/BillArt.luau", shared)
+script("ModuleScript", "Magasin", "src/shared/Magasin.luau", shared)
 
 local server = game:GetService("ServerScriptService")
 script("ModuleScript", "Relief", "src/server/Relief.luau", server)

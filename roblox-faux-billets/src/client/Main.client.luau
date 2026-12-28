@@ -257,7 +257,8 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, race: { gate: number, at: number }?, raceBest: number, tills: { [string]: number }, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, race: { gate: number, at: number }?, raceBest: number, tills: { [string]: number },
+	buffs: { [string]: number }, clothes: { [string]: number }, crowd: number, fame: number, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -364,7 +365,11 @@ end
 -- Atelier (boutique) -------------------------------------------------------
 -- voile sombre derrière les grandes fenêtres
 local dim = make("Frame", root, { Name = "Voile", Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(4, 14, 16), BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false, ZIndex = 19 })
+local magasin: any = nil -- magasins et fontaine, créé plus bas
 local function closeMap()
+	if magasin then
+		magasin.close()
+	end
 	local open = root:FindFirstChild("Carte") :: Frame?
 	if open and open.Visible then
 		open.Visible, dim.Visible = false, false
@@ -894,6 +899,10 @@ do
 		for i, spot in ipairs(Config.BuyerSpots) do
 			mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
 		end
+		for _, shop in ipairs(Config.Shops) do
+			mapIcon(shop.icon, 18).Position = onMap(shop.pos.X, shop.pos.Z)
+		end
+		mapIcon("⛲", 18).Position = onMap(0, 0)
 		for _, front in ipairs(Config.Fronts) do
 			mapFronts[front.id] = mapIcon(Config.Counters[front.id].icon, 22)
 			mapFronts[front.id].Position = onMap(front.pos.X, front.pos.Z)
@@ -942,6 +951,9 @@ do
 		local show = if open == nil then not mapPanel.Visible else open
 		if show and not mapPins.moi then
 			drawMap()
+		end
+		if show then
+			magasin.close()
 		end
 		mapPanel.Visible, dim.Visible = show, show
 		if show then
@@ -1228,6 +1240,7 @@ do
 	extras.wet = false
 	-- dix fois par seconde ; sheltered : le joueur est sous son toit
 	function extras.update(sheltered: boolean, light: boolean)
+		extras.light = light
 		local eye = camera.CFrame.Position
 		local now = Config.raining(workspace:GetServerTimeNow())
 		if now ~= wet then
@@ -1505,7 +1518,7 @@ local function render(s: State)
 	end
 	local units = s.bag + s.gold * (Config.GOLD_VALUE - 1)
 	bagText.Text = `🎒 {s.bag}/{capacity}` .. (if s.gold > 0 then `  ⭐{s.gold}` else "")
-	bagValue.Text = if s.bag > 0 then `vaut {Config.money(units * value * bestMult)}` else ""
+	bagValue.Text = if s.bag > 0 then `vaut {Config.money(units * value * bestMult * (1 + s.fame * Config.FAME_BONUS))}` else ""
 	tween(bagFill, 0.2, { Size = UDim2.fromScale(math.clamp(s.bag / capacity, 0, 1), 1) })
 
 	local heat = math.floor(s.heat)
@@ -1653,7 +1666,33 @@ remotes.State.OnClientEvent:Connect(function(new: State)
 	end
 end)
 
+magasin = (require(Shared:WaitForChild("Magasin")) :: any).new({
+	make = make, frame = frame, label = label, outline = outline, corner = corner, chunky = chunky, juicy = juicy, pop = pop, tween = tween, toast = toast,
+	root = root, buy = remotes.Buy, player = player, input = UserInputService, TITLE = TITLE, BODY = BODY,
+	colors = { INK = INK, PANEL = PANEL, SOFT = SOFT, WHITE = WHITE, MUTED = MUTED, GOLD = GOLD, GREEN = GREEN, RED = RED },
+	click = function(speed: number)
+		play(click, speed)
+	end,
+	ping = function(speed: number)
+		play(ping, speed)
+	end,
+	state = function()
+		return state
+	end,
+	fast = function()
+		return extras.light == true
+	end,
+	closeOthers = function()
+		togglePhone(false)
+		toggleShop(false)
+		closeMap()
+	end,
+})
+
 remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, extra: any)
+	if magasin.notice(kind, message, extra) then
+		return
+	end
 	if kind == "sell" then
 		floater(message, GREEN, 54)
 		play(ping, 1.4)
@@ -2105,6 +2144,7 @@ end)
 
 local function updateTexts()
 	worldMap.update()
+	magasin.update()
 	extras.raceText()
 	extras.update(extras.insideAt ~= nil and os.clock() - extras.insideAt < 0.5, fast)
 	-- le téléphone prend la droite de l'écran : le reste se décale
@@ -2177,6 +2217,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	extras.follow()
+	magasin.step()
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
 	updateArrow()
 	local time = workspace:GetServerTimeNow() % 100000

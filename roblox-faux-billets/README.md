@@ -28,6 +28,9 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Véhicules : trottinette (400 $), moto (maison), voiture de sport (entrepôt). Touche V ou bouton pour rouler, sauf pendant une descente.
 - Carte (touche M) : clients, base, contrat, police. Touche la carte pour poser un repère que la flèche suit.
 - Commerces (ordinateur > Équipe) : lavage auto, pizzeria, marché fermier et hôtel du lac. Leur caisse se remplit en 12 minutes, à relever sur place.
+- Magasins de l'avenue (supérette, mode, électro) : paie avec tes faux billets. Le vendeur contrôle à l'œil, au stylo, à la lampe UV ou à la machine ;
+  appuie sur DISTRAIRE (touche R) dans la zone verte. Repéré : billets perdus, +40 de suspicion et 60 s dehors.
+- Fontaine : lance des billets pour devenir populaire (jusqu'à +30 % à la vente). La foule grossit tant que tu restes ; à 100 %, la police arrive.
 - 12 lingots cachés dans la vallée : chacun donne +2 % de valeur pour toujours.
 - Course « Grand tour » (arche à l'est de la ville) : médailles or, argent et bronze, récompense toutes les 5 minutes.
 - Météo : sous la pluie, la suspicion monte 20 % moins vite ; il neige près des montagnes.

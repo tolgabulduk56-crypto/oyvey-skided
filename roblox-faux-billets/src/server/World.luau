@@ -1204,7 +1204,13 @@ local function tower(root: Instance, x: number, z: number, w: number, d: number,
 		-- rez-de-chaussée vitré des deux côtés et enseigne vers la rue
 		table.insert(cityWindows, window(m, Vector3.new(w - 3, 4.6, d + 1), CFrame.new(x, 2.9, z)))
 		part(m, Vector3.new(w + 0.6, 0.9, d + 1.3), CFrame.new(x, 0.45, z), DARK, M.Granite)
-		part(m, Vector3.new(w + 1, 0.6, d + 4), CFrame.new(x, 5.4, z), TOWER_COLORS[math.floor(noise(seed + 7) * #TOWER_COLORS) + 1], M.Fabric)
+		local shop = false
+		for _, other in ipairs(Config.Shops) do
+			shop = shop or (math.abs(other.pos.X - x) < 10 and other.pos.Z * z > 0)
+		end
+		if not shop then -- un magasin a déjà son propre store
+			part(m, Vector3.new(w + 1, 0.6, d + 4), CFrame.new(x, 5.4, z), TOWER_COLORS[math.floor(noise(seed + 7) * #TOWER_COLORS) + 1], M.Fabric)
+		end
 		if noise(seed + 9) > 0.45 then
 			local side = if z > 0 then 1 else -1
 			local board = part(m, Vector3.new(w * 0.8, 6, 0.6), CFrame.lookAt(Vector3.new(x, h * 0.62, z + side * (d / 2 + 0.9)), Vector3.new(x, h * 0.62, z + side * 100)), rgb(26, 28, 44))
@@ -1469,8 +1475,9 @@ local function buildCity(root: Instance)
 	-- mobilier urbain
 	for _, s in ipairs({ -1, 1 }) do
 		for i, x in ipairs({ -210, -165, -115, -65, -26, 65, 115, 165, 210 }) do
-			lampPost(root, x, s * 14, -s)
-			if math.abs(x) ~= 26 then
+			local shop = math.abs(x) == 165 and not (x < 0 and s < 0) -- place des magasins
+			lampPost(root, if shop then x + 16 else x, s * 14, -s)
+			if math.abs(x) ~= 26 and not shop then
 				tree(root, x + 9, s * 17, 0.75)
 				bench(root, CFrame.new(x - 5, 0, s * 19) * CFrame.Angles(0, if s > 0 then 0 else math.pi, 0))
 			end
@@ -1665,6 +1672,111 @@ local function buildFronts(root: Instance)
 	end
 end
 
+-- Accessoires posés sur une tête : cf est le centre de la tête, regard vers -Z
+local function hat(m: Instance, id: string, cf: CFrame)
+	local plain = { CanCollide = false, CanQuery = false }
+	if id == "casquette" then
+		cylinder(m, 0.72, 0.55, cf * CFrame.new(0, 0.62, 0), rgb(220, 50, 60), M.Fabric)
+		part(m, Vector3.new(1.2, 0.14, 0.9), cf * CFrame.new(0, 0.42, -0.95), rgb(190, 36, 46), M.Fabric, plain)
+	elseif id == "lunettes" then
+		for _, x in ipairs({ -0.3, 0.3 }) do
+			part(m, Vector3.new(0.5, 0.32, 0.1), cf * CFrame.new(x, 0.14, -0.66), rgb(14, 14, 20), M.Glass, plain)
+			part(m, Vector3.new(0.08, 0.1, 0.8), cf * CFrame.new(x * 2.1, 0.2, -0.28), rgb(14, 14, 20), nil, plain)
+		end
+		part(m, Vector3.new(0.2, 0.08, 0.1), cf * CFrame.new(0, 0.2, -0.66), rgb(14, 14, 20), nil, plain)
+	else
+		cylinder(m, 1.05, 0.14, cf * CFrame.new(0, 0.5, 0), rgb(24, 24, 30), M.Fabric)
+		cylinder(m, 0.68, 1.3, cf * CFrame.new(0, 1.2, 0), rgb(24, 24, 30), M.Fabric)
+		cylinder(m, 0.7, 0.25, cf * CFrame.new(0, 0.72, 0), rgb(200, 50, 60), M.Fabric)
+	end
+end
+-- Habille un joueur ; clothes[id] == 2 : porté
+function World.dress(character: Model, clothes: { [string]: number })
+	local old = character:FindFirstChild("Tenue")
+	if old then
+		old:Destroy()
+	end
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = "Tenue"
+	for id, worn in pairs(clothes) do
+		if worn == 2 then
+			hat(m, id, head.CFrame * CFrame.new(0, if id == "chapeau" and clothes.casquette == 2 then 0.35 else 0, 0))
+		end
+	end
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide, d.CanQuery, d.CanTouch, d.Massless = false, false, false, true
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = head
+			weld.Part1 = d
+			weld.Parent = d
+			d.Anchored = false
+		end
+	end
+	m.Parent = character
+end
+
+-- Magasins au pied des immeubles : comptoir, vendeur, store et bulle qui annonce le contrôle
+World.shops = {} :: { ProximityPrompt }
+World.fountain = nil :: ProximityPrompt?
+local shopSigns: { TextLabel } = {}
+local shownChecks: { number } = {}
+function World.showChecks(now: number)
+	for i, text in ipairs(shopSigns) do
+		local check = Config.checkOf(i, now)
+		if shownChecks[i] ~= check then
+			shownChecks[i] = check
+			text.Text = `{Config.Checks[check].icon} {Config.Checks[check].name}`
+		end
+	end
+end
+local function buildShops(root: Instance)
+	for i, shop in ipairs(Config.Shops) do
+		local cf = Config.facing(shop.pos)
+		local m = Instance.new("Model")
+		m.Name = "Magasin" .. i
+		-- façade collée à l'immeuble, 5 studs derrière le comptoir
+		part(m, Vector3.new(24, 9.5, 2), cf * CFrame.new(0, 4.75, 4.4), rgb(244, 238, 226), M.SmoothPlastic)
+		for _, x in ipairs({ -8, 8 }) do
+			window(m, Vector3.new(6.4, 5.6, 0.3), cf * CFrame.new(x, 4.4, 3.35))
+		end
+		part(m, Vector3.new(4.4, 7.4, 0.3), cf * CFrame.new(0, 3.9, 3.35), shop.color:Lerp(rgb(20, 20, 30), 0.3), M.Wood)
+		sign(part(m, Vector3.new(24, 3.4, 1.6), cf * CFrame.new(0, 11.2, 4), shop.color), `{shop.icon} {string.upper(shop.name)}`, rgb(255, 255, 255), Enum.NormalId.Front)
+		for k = 0, 7 do
+			part(m, Vector3.new(3, 0.3, 4.6), cf * CFrame.new(-10.5 + k * 3, 9, 1.4) * CFrame.Angles(math.rad(-14), 0, 0), if k % 2 == 0 then shop.color else rgb(255, 255, 255), M.Fabric)
+		end
+		local desk = part(m, Vector3.new(10, 3, 1.8), cf * CFrame.new(0, 1.5, 0), WOOD, M.Wood)
+		part(m, Vector3.new(10.6, 0.3, 2.3), cf * CFrame.new(0, 3.1, 0), rgb(240, 236, 226), M.Marble)
+		part(m, Vector3.new(1.8, 1.2, 1.2), cf * CFrame.new(4, 3.8, 0), rgb(50, 54, 66), M.Metal)
+		part(m, Vector3.new(1.3, 0.6, 0.1), cf * CFrame.new(4, 3.9, 0.65), rgb(130, 240, 150), M.Neon)
+		for k, item in ipairs(shop.items) do -- échantillons sur le comptoir
+			local at = cf * CFrame.new(-5.8 + k * 1.6, 3.85, 0)
+			if item.wear then
+				hat(m, item.id, at * CFrame.new(0, -0.35, 0))
+			else
+				sign(part(m, Vector3.new(1.2, 1.2, 1.2), at, shop.color:Lerp(rgb(255, 255, 255), 0.35)), item.icon, rgb(255, 255, 255), Enum.NormalId.Front)
+			end
+		end
+		local head = person(m, cf * CFrame.new(1.3, 0, 2.1), shop.color, rgb(50, 54, 70))
+		if i == 2 then
+			hat(m, "chapeau", head.CFrame)
+		end
+		local g = billboard(head, 2.8, 11, 2.6, 90)
+		billboardText(g, "Title", 0, 0.5, `{shop.icon} {shop.clerk}`, rgb(255, 255, 255))
+		shopSigns[i] = billboardText(g, "Controle", 0.5, 0.5, "", rgb(255, 214, 120))
+		World.shops[i] = prompt(desk, "Acheter", shop.name, 0, 12)
+		m.Parent = root
+	end
+	-- panneau de la fontaine, invisible : on lance depuis n'importe quel côté du bassin
+	local basin = part(root, Vector3.new(1, 1, 1), CFrame.new(0, 3, 0), rgb(255, 255, 255), nil, { Name = "Fontaine", Transparency = 1, CanCollide = false, CanQuery = false })
+	World.fountain = prompt(basin, "Lancer des billets", "Fontaine", 0, 22)
+	World.showChecks(0)
+end
+
 -- Lingots cachés : chaque client efface ceux qu'il a déjà trouvés
 World.race = nil :: ProximityPrompt?
 World.ingots = {} :: { Vector3 }
@@ -1821,6 +1933,7 @@ function World.build()
 	buildCity(root)
 	buildValley(root)
 	buildFronts(root)
+	buildShops(root)
 	buildIngots(root)
 	World.race = buildRace(root)
 

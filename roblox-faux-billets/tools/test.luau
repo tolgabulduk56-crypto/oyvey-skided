@@ -174,6 +174,9 @@ roblox.implementMethod("RemoteEvent", "FireServer", function(r, ...)
 	table.insert(toServer, r.Name)
 	signal(r, "OnServerEvent"):Fire(me, ...)
 end)
+roblox.implementMethod("RemoteEvent", "FireAllClients", function(r, ...)
+	signal(r, "OnClientEvent"):Fire(...)
+end)
 roblox.implementMethod("RemoteEvent", "FireClient", function(r, player, ...)
 	if player == me then
 		toClient[r.Name] = { ... }
@@ -300,6 +303,9 @@ local function join(id)
 	local hrp = Instance.new("Part")
 	hrp.Name = "HumanoidRootPart"
 	hrp.Parent = c
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Parent = c
 	c.Parent = workspace
 	p.Character = c
 	p.Parent = Players
@@ -825,6 +831,98 @@ print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} vent
 check(plotOf(me):FindFirstChild("Tapis") ~= nil and not plotOf(me):GetAttribute("Petite"), "le tapis arrive avec les vraies machines")
 check(repairs > 0, "les pannes arrivent et se réparent")
 check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
+do -- magasins et fontaine
+	local home = me.Character.HumanoidRootPart.CFrame.Position
+	local risk = 0
+	local realRisk = Config.checkRisk
+	Config.checkRisk = function()
+		return risk
+	end
+	local function visit(i)
+		go(me, Config.Shops[i].pos - Vector3.new(0, 0, math.sign(Config.Shops[i].pos.Z) * 4))
+		run(0.1)
+	end
+	local function stay() -- la presse ne doit pas remplir le sac pendant la mesure
+		return state().bag
+	end
+	fix()
+	fillBag(Config.capacity(state().levels))
+	buyEvent:FireServer("achat:sandwich")
+	run(0.2)
+	check(not state().buffs.sandwich, "pas d'achat à distance")
+	visit(1)
+	signal(workspace.Carte.Magasin1:FindFirstChildWhichIsA("ProximityPrompt", true), "Triggered"):Fire(me)
+	client(0.3)
+	check(gui:FindFirstChild("Magasin", true).Visible, "le magasin s'ouvre")
+	snap("hud_magasin", gui)
+	local bag = stay()
+	buyEvent:FireServer("achat:sandwich")
+	client(1)
+	check(stay() == bag - Config.shopPrice(Config.Shops[1].items[1], state().levels), "les faux billets sont pris")
+	check(gui:FindFirstChild("Controle", true).Visible and not gui:FindFirstChild("Magasin", true).Visible, "le contrôle s'affiche")
+	snap("hud_controle", gui)
+	signal(gui:FindFirstChild("Distraire", true), "Activated"):Fire()
+	client(Config.CHECK_TIME)
+	check(state().buffs.sandwich and me.Character.Humanoid.WalkSpeed > Config.WALK_SPEED and not gui:FindFirstChild("Controle", true).Visible, "achat réussi, le joueur court plus vite")
+	local slow = Config.interval(state().levels)
+	buyEvent:FireServer("achat:cafe")
+	run(Config.CHECK_TIME + 0.5)
+	check(Config.interval(state().levels) < slow, "le café accélère les machines")
+	run(200)
+	check(not state().buffs.sandwich and me.Character.Humanoid.WalkSpeed == Config.WALK_SPEED and state().levels.cafe == 0, "les effets s'arrêtent")
+	fix()
+	fillBag(Config.capacity(state().levels))
+	visit(2)
+	buyEvent:FireServer("achat:casquette")
+	run(Config.CHECK_TIME + 0.5)
+	check(state().clothes.casquette == 2 and me.Character:FindFirstChild("Tenue"), "la casquette est portée")
+	buyEvent:FireServer("achat:casquette")
+	run(0.2)
+	check(state().clothes.casquette == 1 and #me.Character.Tenue:GetChildren() == 0, "la casquette s'enlève")
+	risk = 1
+	for _ = 1, 6 do
+		if state().heat < 5 then
+			fix()
+			fillBag(Config.capacity(state().levels))
+			visit(3)
+			buyEvent:FireServer("achat:radio")
+			run(Config.CHECK_TIME + 0.3)
+		end
+	end
+	check(state().heat >= 20, "se faire prendre rend suspect")
+	bag = stay()
+	buyEvent:FireServer("achat:radio")
+	run(0.2)
+	check(stay() == bag, "le vendeur fâché refuse")
+	Config.checkRisk = realRisk
+	check(realRisk(Config.Checks[4], 100) == 0.05 and realRisk(Config.Checks[4], 0) == 0.9, "risque selon le réalisme")
+	run(300)
+	-- fontaine
+	fix()
+	fillBag(Config.capacity(state().levels))
+	go(me, Vector3.new(15, 0, 0))
+	bag = stay()
+	signal(workspace.Carte.Fontaine.ProximityPrompt, "Triggered"):Fire(me)
+	client(1)
+	check(stay() < bag and state().crowd > 0 and state().fame > 0, "lancer des billets attire la foule")
+	assert(workspace:FindFirstChild("Passant"), "la foule est visible")
+	snap("hud_fontaine", gui)
+	go(me, Vector3.new(120, 0, 0))
+	run(3)
+	check(state().crowd == 0 and not state().raid, "partir à temps disperse la foule")
+	go(me, Vector3.new(15, 0, 0))
+	signal(workspace.Carte.Fontaine.ProximityPrompt, "Triggered"):Fire(me)
+	run(19)
+	check(state().raid, "rester trop longtemps attire la police")
+	go(me, at(me, 0, 0))
+	run(1)
+	check(not state().raid, "rentrer sème la police")
+	client(0.2)
+	assert(not workspace:FindFirstChild("Passant"), "la foule est partie")
+	run(300)
+	go(me, home - Vector3.new(0, 3, 0))
+	run(0.2)
+end
 do -- commerces : acheter, laisser tourner, relever
 	local home = me.Character.HumanoidRootPart.CFrame.Position
 	local front = Config.Fronts[1]
@@ -1327,6 +1425,7 @@ place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
 run(1)
 check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
 check(state().levels.talVitesse == 1 and state().paint == 2, "talents et peinture sont sauvegardés")
+check(state().clothes.casquette == 1, "les vêtements sont gardés")
 check(#state().found == 1 and state().levels.lingots == 1, "le bonus des lingots est gardé au retour")
 check(state().trophies.vendre >= 1 and state().stats.vendre > 200 and state().levels.trottinette == 1 and state().giftAt, "succès et trottinette gardés, cadeaux remis à zéro le lendemain")
 before = state().sheets

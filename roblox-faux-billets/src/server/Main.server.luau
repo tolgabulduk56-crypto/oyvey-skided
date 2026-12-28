@@ -41,6 +41,8 @@ type Session = {
 	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, fixer: { time: number, wait: number, ready: number, model: Model? }?, wear: number, breakAt: number,
 	paint: number, paintAt: number,
 	play: number, playDay: number, gifts: number, riding: Model?, found: { number }, race: { gate: number, at: number }?, raceAt: number, raceBest: number, tills: { [string]: number },
+	buffs: { [string]: number }, clothes: { [string]: number }, crowd: number, fame: number, throwAt: number, banned: { [number]: number },
+	check: { shop: number, item: any, price: number, at: number, risk: number, zone: number, width: number, luck: number? }?,
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
@@ -66,8 +68,12 @@ local function rootOf(player: Player): BasePart?
 end
 
 -- la nuit et la pluie attirent moins l'attention
-local function discretion(): number
-	return (if night then Config.NIGHT_HEAT else 1) * (if Config.raining(workspace:GetServerTimeNow()) then Config.RAIN_HEAT else 1)
+local function discretion(s: Session): number
+	local worn = 0
+	for _, value in pairs(s.clothes) do
+		worn += if value == 2 then 1 else 0
+	end
+	return (1 - worn * Config.WEAR_HEAT) * (if night then Config.NIGHT_HEAT else 1) * (if Config.raining(workspace:GetServerTimeNow()) then Config.RAIN_HEAT else 1)
 end
 
 local function near(player: Player, position: Vector3, distance: number): boolean
@@ -89,6 +95,7 @@ local function snapshot(s: Session)
 	return {
 		tired = s.tired, wanted = s.wanted, broken = s.broken, fixAt = if s.broken and s.fixer then s.fixer.ready else nil,
 		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found, race = s.race, raceBest = s.raceBest, tills = s.tills,
+		buffs = s.buffs, clothes = s.clothes, crowd = math.ceil(s.crowd), fame = math.ceil(s.fame),
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
@@ -121,7 +128,7 @@ local function save(s: Session): boolean
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
 		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
-		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest, raceAt = s.raceAt, tills = table.clone(s.tills),
+		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest, raceAt = s.raceAt, tills = table.clone(s.tills), clothes = table.clone(s.clothes), fame = s.fame,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -530,6 +537,13 @@ local function tryFree(s: Session, key: string)
 end
 
 -- Trottinette ------------------------------------------------------------------
+local function buffed(s: Session, id: string): boolean
+	return (s.buffs[id] or 0) > workspace:GetServerTimeNow()
+end
+local function walkSpeed(s: Session): number
+	return Config.WALK_SPEED * (if buffed(s, "sandwich") then 1.3 else 1)
+end
+
 local function setRiding(s: Session, on: boolean)
 	if s.riding then
 		s.riding:Destroy()
@@ -539,7 +553,7 @@ local function setRiding(s: Session, on: boolean)
 	local humanoid = root and (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
 	if root and humanoid then
 		local level = math.clamp(s.levels.trottinette, 1, #Config.Rides)
-		humanoid.WalkSpeed = if on then Config.Rides[level].speed else Config.WALK_SPEED
+		humanoid.WalkSpeed = if on then Config.Rides[level].speed else walkSpeed(s)
 		if on then
 			s.riding = World.ride(root, level)
 		end
@@ -825,7 +839,7 @@ local function stepRaid(s: Session, dt: number)
 	if #trail == 0 or (target - trail[#trail]).Magnitude > 4 then
 		table.insert(trail, target)
 	end
-	local budget = Config.POLICE_SPEED * dt
+	local budget = Config.POLICE_SPEED * dt * (if buffed(s, "radio") then 0.8 else 1)
 	local heading: Vector3? = nil
 	while budget > 0 and #trail > 0 do
 		local gap = trail[1] - raid.position
@@ -878,11 +892,11 @@ local function sell(s: Session, index: number)
 	local units = count + s.gold * (Config.GOLD_VALUE - 1)
 	-- à l'heure de pointe, le client n'est jamais lassé
 	local tired = if rush == index then 0 else s.tired[index]
-	local mult = buyer.mult * (if rush == index then Config.RUSH_MULT else 1) * (1 - tired * Config.TIRED)
+	local mult = buyer.mult * (if rush == index then Config.RUSH_MULT else 1) * (1 - tired * Config.TIRED) * (1 + s.fame * Config.FAME_BONUS)
 	local gain = math.floor(units * Config.billValue(s.levels, s.rebirths) * mult)
 	s.bag, s.gold = 0, 0
 	earn(s, gain)
-	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count, s.wanted) * discretion())
+	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count, s.wanted) * discretion(s))
 	s.tutorial = math.max(s.tutorial, 2)
 	s.dirty = true
 	notice(s, "sell", `+{Config.money(gain)}`, count)
@@ -1026,7 +1040,7 @@ local function deliver(s: Session, spot: number)
 	s.gold = math.min(s.gold, s.bag) -- on garde les billets en or tant qu'il reste de la place
 	earn(s, deal.price)
 	-- un contrat inquiète la police mais ne déclenche pas la descente à lui seul
-	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels) * discretion())
+	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels) * discretion(s))
 	notice(s, "sell", `+{Config.money(deal.price)}`, deal.count)
 	progress(s, "contrat", 1)
 	progress(s, "vendre", deal.count)
@@ -1062,6 +1076,7 @@ local function rebirth(s: Session)
 	for i, kind in ipairs(Config.FirstMissions) do
 		s.missions[i] = Config.newMission(kind, s.levels, s.rebirths)
 	end
+	s.buffs, s.crowd = {}, 0
 	setRiding(s, false)
 	s.race = nil
 	for id in pairs(s.tills) do
@@ -1254,6 +1269,168 @@ local function stepRace(s: Session)
 	notice(s, "mission", `🏁 Arrivé en {clock}. Trop lent pour une médaille`)
 end
 
+-- Magasins : payer en faux billets, pendant que le vendeur contrôle
+local function findItem(id: string): (number?, any)
+	for i, shop in ipairs(Config.Shops) do
+		for _, item in ipairs(shop.items) do
+			if item.id == id then
+				return i, item
+			end
+		end
+	end
+	return nil, nil
+end
+local function takeBills(s: Session, count: number)
+	s.bag -= count
+	s.gold = math.min(s.gold, s.bag) -- les billets en or partent en dernier
+	s.dirty = true
+end
+local function dress(s: Session)
+	if s.player.Character then
+		World.dress(s.player.Character, s.clothes)
+	end
+end
+local function shopBuy(s: Session, id: string)
+	local index, item = findItem(id)
+	if not index or s.check or not near(s.player, Config.Shops[index].pos, Config.SHOP_RANGE) then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	local shop = Config.Shops[index]
+	if s.clothes[id] then
+		s.clothes[id] = if s.clothes[id] == 2 then 1 else 2
+		s.dirty = true
+		dress(s)
+		return
+	elseif s.raid then
+		notice(s, "error", "Pas maintenant, la police arrive !")
+		return
+	elseif (s.banned[index] or 0) > now then
+		notice(s, "error", `« Toi, dehors ! » Reviens dans {math.ceil(s.banned[index] - now)} s`)
+		return
+	end
+	local price = Config.shopPrice(item, s.levels)
+	if s.bag < price then
+		notice(s, "error", `Il te faut {price} billets dans ton sac`)
+		return
+	end
+	takeBills(s, price)
+	local check = Config.Checks[Config.checkOf(index, now)]
+	local risk = Config.checkRisk(check, Config.realism(s.levels))
+	local width = math.clamp(0.3 - risk * 0.16, 0.12, 0.3) * (if buffed(s, "gadget") then 2 else 1)
+	local zone = width / 2 + math.random() * (1 - width)
+	s.check = { shop = index, item = item, price = price, at = now, risk = risk, zone = zone, width = width, luck = nil }
+	notice(s, "controle", `{check.icon} {shop.clerk} {check.name}...`, { at = now, zone = zone, width = width })
+end
+-- at : position du curseur annoncée par le joueur, acceptée si elle est plausible
+local function distractClerk(s: Session, at: number?)
+	local check = s.check
+	if not check or check.luck or not at then
+		return
+	end
+	local time = workspace:GetServerTimeNow() - check.at
+	local plausible = false
+	for back = -0.2, 0.8, 0.05 do
+		plausible = plausible or math.abs(Config.cursorAt(time - back) - at) < 0.05
+	end
+	check.luck = if plausible and math.abs(at - check.zone) <= check.width / 2 + 0.005 then 0.2 else 1.35
+end
+local function stepShops(s: Session)
+	local check = s.check
+	local now = workspace:GetServerTimeNow()
+	for id, ends in pairs(s.buffs) do
+		if ends <= now then
+			s.buffs[id] = nil
+			s.dirty = true
+			if id == "sandwich" and not s.riding then
+				setRiding(s, false)
+			end
+		end
+	end
+	s.levels.cafe = if s.buffs.cafe then 1 else 0
+	if not check or now - check.at < Config.CHECK_TIME then
+		return
+	end
+	s.check = nil
+	local shop, item = Config.Shops[check.shop], check.item
+	if not near(s.player, shop.pos, Config.SHOP_RANGE + 6) or s.raid then
+		notice(s, "verdict", "Tu es parti sans tes billets ni ton achat", false)
+		return
+	end
+	if math.random() < math.min(0.95, check.risk * (check.luck or 1)) then
+		s.banned[check.shop] = now + Config.SHOP_BAN
+		s.heat = math.min(Config.HEAT_MAX, s.heat + Config.CAUGHT_HEAT * discretion(s))
+		s.dirty = true
+		notice(s, "verdict", `« C'est un faux ! » {shop.clerk} garde tes {check.price} billets et te dénonce`, false)
+		if s.heat >= Config.HEAT_MAX then
+			startRaid(s)
+		end
+		return
+	end
+	if item.wear then
+		s.clothes[item.id] = 2
+		dress(s)
+	elseif item.time then
+		s.buffs[item.id] = now + item.time
+		if item.id == "sandwich" and not s.riding then
+			setRiding(s, false)
+		end
+	else
+		s.fame = math.min(100, s.fame + 15)
+		local root = rootOf(s.player)
+		if root then
+			NoticeEvent:FireAllClients("artifice", "", root.CFrame.Position)
+		end
+	end
+	s.dirty = true
+	progress(s, "achat", 1)
+	notice(s, "verdict", `{item.icon} {item.name} : {shop.clerk} n'a rien vu !`, true)
+end
+
+-- Fontaine : la foule grossit tant qu'on reste, et finit par attirer la police
+local function throwBills(s: Session)
+	if s.raid then
+		notice(s, "error", "Pas maintenant, la police arrive !")
+		return
+	elseif os.clock() < s.throwAt then
+		return
+	end
+	local count = math.max(1, math.ceil(Config.capacity(s.levels) * Config.THROW_SHARE))
+	if s.bag < count then
+		notice(s, "error", `Il te faut {count} billets dans ton sac`)
+		return
+	end
+	s.throwAt = os.clock() + 0.4
+	takeBills(s, count)
+	s.crowd += Config.THROW_CROWD
+	s.fame = math.min(100, s.fame + Config.THROW_FAME)
+	progress(s, "don", count)
+	local root = rootOf(s.player)
+	if root then
+		NoticeEvent:FireAllClients("billets", "", root.CFrame.Position)
+	end
+end
+local function stepCrowd(s: Session, dt: number)
+	local crowd, fame = math.ceil(s.crowd), math.ceil(s.fame)
+	s.fame = math.max(0, s.fame - Config.FAME_FADE * dt)
+	if s.crowd > 0 then
+		if s.raid then
+			s.crowd = 0
+		elseif near(s.player, Vector3.zero, Config.CROWD_RANGE) then
+			s.crowd += Config.CROWD_GROW * dt
+			if s.crowd >= 100 then
+				s.crowd = 0
+				startRaid(s)
+			end
+		else
+			s.crowd = math.max(0, s.crowd - Config.CROWD_FADE * dt)
+		end
+	end
+	if math.ceil(s.crowd) ~= crowd or math.ceil(s.fame) ~= fame then
+		s.dirty = true
+	end
+end
+
 -- Commerces : la caisse se remplit, puis il faut passer la relever
 local function stepFronts(s: Session, dt: number)
 	for _, f in ipairs(Config.Fronts) do
@@ -1288,6 +1465,8 @@ end
 
 local function step(s: Session, dt: number)
 	stepFronts(s, dt)
+	stepShops(s)
+	stepCrowd(s, dt)
 	stepIngots(s)
 	stepRace(s)
 	stepTrouble(s)
@@ -1341,7 +1520,7 @@ local function step(s: Session, dt: number)
 		stepRaid(s, dt)
 	elseif s.heat > 0 then
 		local old = math.floor(s.heat)
-		s.heat = math.max(0, s.heat - Config.HEAT_DECAY * dt)
+		s.heat = math.max(0, s.heat - Config.HEAT_DECAY * dt * (if buffed(s, "donut") then 3 else 1))
 		if math.floor(s.heat) ~= old then
 			s.dirty = true
 		end
@@ -1449,6 +1628,8 @@ local function onCharacter(player: Player, character: Model)
 	end
 	setRiding(s, false)
 	refreshBox(s)
+	character:WaitForChild("Head", 5)
+	World.dress(character, s.clothes)
 	humanoid.Died:Connect(function()
 		if sessions[player] == s and s.raid then
 			caught(s)
@@ -1519,6 +1700,19 @@ local function loadTills(raw: any, levels: Config.Levels, rebirths: number): { [
 		tills[f.id] = number(type(raw) == "table" and raw[f.id], Config.frontRate(f, levels[f.id], rebirths) * Config.TILL_MINUTES)
 	end
 	return tills
+end
+
+local function loadClothes(raw: any): { [string]: number }
+	local clothes = {}
+	for _, shop in ipairs(Config.Shops) do
+		for _, item in ipairs(shop.items) do
+			local value = if item.wear and type(raw) == "table" then number(raw[item.id], 2) else 0
+			if value > 0 then
+				clothes[item.id] = value
+			end
+		end
+	end
+	return clothes
 end
 
 local function loadFound(raw: any): { number }
@@ -1622,6 +1816,7 @@ local function onPlayer(player: Player)
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
 		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = found, race = nil, raceAt = number(d.raceAt, 1e12), raceBest = number(d.raceBest, 1e5), tills = loadTills(d.tills, levels, rebirths),
+		buffs = {}, clothes = loadClothes(d.clothes), crowd = 0, fame = number(d.fame, 100), throwAt = 0, banned = {}, check = nil,
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
@@ -1729,6 +1924,20 @@ for i, buyer in ipairs(buyers) do
 		end
 	end)
 end
+for i, p in ipairs(World.shops) do
+	p.Triggered:Connect(function(player)
+		local s = sessions[player]
+		if s and not s.check and not s.raid and near(player, Config.Shops[i].pos, Config.SHOP_RANGE) then
+			notice(s, "magasin", "", i)
+		end
+	end)
+end
+assert(World.fountain).Triggered:Connect(function(player)
+	local s = sessions[player]
+	if s and near(player, Vector3.zero, 30) then
+		throwBills(s)
+	end
+end)
 for id, p in pairs(World.fronts) do
 	p.Triggered:Connect(function(player)
 		local s = sessions[player]
@@ -1766,7 +1975,13 @@ end)
 BuyEvent.OnServerEvent:Connect(function(player, id)
 	local s = sessions[player]
 	if s and type(id) == "string" then
-		buy(s, id)
+		if string.sub(id, 1, 6) == "achat:" then
+			shopBuy(s, string.sub(id, 7))
+		elseif string.sub(id, 1, 10) == "distraire:" then
+			distractClerk(s, tonumber(string.sub(id, 11)))
+		else
+			buy(s, id)
+		end
 	end
 end)
 PlaceEvent.OnServerEvent:Connect(function(player, id, x, z, turn)
@@ -1961,6 +2176,7 @@ while true do
 	if os.clock() - timeAt >= 0.5 then -- deux fois par seconde suffit
 		timeAt = os.clock()
 		dark = World.setTime(timeAt - startedAt)
+		World.showChecks(workspace:GetServerTimeNow())
 	end
 	if dark ~= night then
 		night = dark
