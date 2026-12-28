@@ -28,7 +28,7 @@ type Session = {
 	levels: Config.Levels, missions: { Config.Mission },
 	day: number, streak: number, welcome: { any }?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
-	raid: { left: number, car: Model, position: Vector3 }?,
+	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
 	dirty: boolean, canSave: boolean, tutorial: number,
 	cashStat: StringValue, rebirthStat: IntValue,
 }
@@ -254,14 +254,15 @@ local function startRaid(s: Session)
 	if s.raid or not root then
 		return
 	end
-	-- la voiture arrive du côté opposé à l'entrepôt
-	local away = (root.CFrame.Position - s.plot.cf.Position) * Vector3.new(1, 0, 1)
-	local dir = if away.Magnitude > 1 then away.Unit else Vector3.new(0, 0, 1)
-	local position = root.CFrame.Position * Vector3.new(1, 0, 1) + dir * 60
+	-- la voiture arrive par l'avenue, à l'opposé du chemin de fuite montré par la flèche
+	local here = root.CFrame.Position * Vector3.new(1, 0, 1)
+	local side = if Config.streetBetween(here.X, s.plot.cf.Position.X) > here.X then -1 else 1
+	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if here.Z > 0 then 16 else -16)
+	local dir = Vector3.new(side, 0, 0)
 	local car = World.policeCar()
 	car:PivotTo(CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir))
 	car.Parent = workspace
-	s.raid = { left = Config.RAID_TIME, car = car, position = position }
+	s.raid = { left = Config.RAID_TIME, car = car, position = position, trail = { here } }
 	s.dirty = true
 	notice(s, "raid", "POLICE ! Rentre vite dans ta base !")
 end
@@ -287,14 +288,35 @@ local function stepRaid(s: Session, dt: number)
 		return
 	end
 	local target = root.CFrame.Position * Vector3.new(1, 0, 1)
-	local gap = target - raid.position
-	if gap.Magnitude < 7 then
+	if (target - raid.position).Magnitude < 7 then
 		caught(s)
 		return
 	end
-	raid.position += gap.Unit * math.min(gap.Magnitude, Config.POLICE_SPEED * dt)
-	local eye = raid.position + Vector3.new(0, 2, 0)
-	raid.car:PivotTo(CFrame.lookAt(eye, eye + gap.Unit))
+	-- elle suit la trace du joueur : elle prend donc les rues, pas les murs
+	local trail = raid.trail
+	if #trail == 0 or (target - trail[#trail]).Magnitude > 4 then
+		table.insert(trail, target)
+	end
+	local budget = Config.POLICE_SPEED * dt
+	local heading: Vector3? = nil
+	while budget > 0 and #trail > 0 do
+		local gap = trail[1] - raid.position
+		if gap.Magnitude > 0.01 then
+			heading = gap.Unit
+		end
+		if gap.Magnitude <= budget then
+			raid.position = trail[1]
+			budget -= gap.Magnitude
+			table.remove(trail, 1)
+		else
+			raid.position += gap.Unit * budget
+			budget = 0
+		end
+	end
+	if heading then
+		local eye = raid.position + Vector3.new(0, 2, 0)
+		raid.car:PivotTo(CFrame.lookAt(eye, eye + heading))
+	end
 	local blink = math.floor(raid.left * 5) % 2 == 0
 	for i = 1, 2 do
 		local lamp = raid.car:FindFirstChild("Gyro" .. i)

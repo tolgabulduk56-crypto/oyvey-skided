@@ -355,6 +355,7 @@ local function welcome(info: { offline: number, gift: number, streak: number })
 end
 
 -- Nouveau billet débloqué ----------------------------------------------------
+local beamColor: Color3? = nil
 local reveal: Frame? = nil
 local function celebrate(title: string, tier: number, subtitle: string)
 	if reveal then
@@ -402,7 +403,40 @@ local beam = make("Beam", targetPart, {
 	Attachment1 = targetPoint, Width0 = 1.2, Width1 = 1.2, FaceCamera = true, LightEmission = 0.6, Segments = 1,
 	Color = ColorSequence.new(GOLD), Transparency = NumberSequence.new(0.25), Enabled = false,
 })
+-- Prochain point à rejoindre en passant par les rues (voir le plan dans Config)
+local function nextStep(from: Vector3, to: Vector3): Vector3
+	local function zone(z: number): number?
+		if math.abs(z) < 52 then
+			return 0
+		elseif math.abs(z) > 78 then
+			return math.sign(z)
+		end
+		return nil -- dans une rue transversale
+	end
+	local here, goal = zone(from.Z), zone(to.Z)
+	if here == goal then
+		return to
+	end
+	local street = Config.streetBetween(from.X, if here then to.X else from.X)
+	if not here then
+		local s = math.sign(from.Z)
+		return Vector3.new(street, 2, if goal == s then s * 90 else s * 30)
+	end
+	local s = if here == 0 then goal :: number else here
+	local near, far = s * 30, s * 90
+	if here ~= 0 then
+		near, far = far, near
+	end
+	return Vector3.new(street, 2, if math.abs(from.X - street) > 6 then near else far)
+end
+
+local goalPosition: Vector3? = nil
+local goalColor = GOLD
 local function pointTo(position: Vector3?, color: Color3)
+	goalPosition, goalColor = position, color
+end
+local function updateArrow()
+	local position, color = goalPosition, goalColor
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	local attachment = hrp and hrp:FindFirstChild("RootAttachment")
@@ -410,9 +444,12 @@ local function pointTo(position: Vector3?, color: Color3)
 		attachment = hrp:FindFirstChild("Fleche") or make("Attachment", hrp, { Name = "Fleche" })
 	end
 	if position and attachment then
-		targetPart.CFrame = CFrame.new(position)
+		targetPart.CFrame = CFrame.new(nextStep(hrp.CFrame.Position, position))
 		beam.Attachment0 = attachment
-		beam.Color = ColorSequence.new(color)
+		if color ~= beamColor then
+			beamColor = color
+			beam.Color = ColorSequence.new(color)
+		end
 		beam.Enabled = true
 	else
 		beam.Enabled = false
@@ -455,8 +492,7 @@ local function plotFrame(index: number): CFrame
 end
 
 local function buyerPosition(index: number): Vector3
-	local a = (index - 0.5) * math.pi * 2 / 6
-	return Vector3.new(math.sin(a) * 60, 2, math.cos(a) * 60)
+	return (Config.facing(Config.BuyerSpots[index]) * CFrame.new(0, 2, -5)).Position
 end
 
 local function bestBuyer(realism: number): number
@@ -739,6 +775,50 @@ local function updateBelt(belt: Belt, dt: number)
 	belt.shown = show
 end
 
+-- Voitures et passants : un simple aller sans fin sur un trajet de 540 studs
+local alive = workspace:WaitForChild("Carte"):WaitForChild("Vivant")
+type Walker = { model: Model, route: string, way: number, side: number, start: number, speed: number, hidden: boolean }
+local walkers: { Walker } = {}
+local function addWalker(m: Instance)
+	table.insert(walkers, {
+		model = m :: Model, route = m:GetAttribute("Route"), way = m:GetAttribute("Sens"), side = m:GetAttribute("Cote") or 1,
+		start = m:GetAttribute("Depart"), speed = m:GetAttribute("Vitesse"), hidden = false,
+	} :: any)
+end
+for _, m in ipairs(alive:GetChildren()) do
+	addWalker(m)
+end
+alive.ChildAdded:Connect(addWalker)
+
+local function laneZ(w: Walker, x: number): number
+	if w.route == "avenue" then
+		-- contourne la fontaine par le rond-point
+		local turn = if math.abs(x) < 19 then math.sqrt(361 - x * x) else 0
+		return w.way * math.max(6, turn)
+	elseif w.route == "trottoir" then
+		return w.side * 24
+	end
+	return (if w.route == "nord" then 90 else -90) + w.way * 4
+end
+
+local function updateWalker(w: Walker, time: number)
+	local x = ((w.start + time * w.speed) % 540 - 270) * w.way
+	local z = laneZ(w, x)
+	if (camera.CFrame.Position - Vector3.new(x, 0, z)).Magnitude > 220 then
+		if not w.hidden then
+			w.hidden = true
+			w.model:PivotTo(CFrame.new(0, -300, 0))
+		end
+		return
+	end
+	w.hidden = false
+	local ahead = Vector3.new(x + w.way, 0, laneZ(w, x + w.way))
+	local walking = w.route == "trottoir"
+	local y = if walking then 4.6 + math.abs(math.sin(time * 7 + w.start)) * 0.25 else 1.75
+	local base = Vector3.new(x, y, z)
+	w.model:PivotTo(CFrame.lookAt(base, Vector3.new(ahead.X, y, ahead.Z)))
+end
+
 local coin = workspace:WaitForChild("Carte"):WaitForChild("Coin")
 local coinFrame = coin.CFrame
 local clock = 0
@@ -771,6 +851,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
+	updateArrow()
+	local time = workspace:GetServerTimeNow() % 100000
+	for _, w in ipairs(walkers) do
+		updateWalker(w, time)
+	end
 	shimmer(cardHolos)
 	shimmer(revealHolos)
 	for _, belt in ipairs(belts) do

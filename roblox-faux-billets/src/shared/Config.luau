@@ -60,6 +60,35 @@ Config.Bases = {
 	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 6000000, half = 28, height = 18 },
 }
 
+-- Plan de la ville. L'avenue commerçante suit l'axe X (z = 0), les deux rues
+-- résidentielles sont à z = +90 et -90, reliées par les rues transversales.
+Config.PlotSpots = {
+	Vector3.new(0, 0, 132), Vector3.new(0, 0, -132), Vector3.new(-90, 0, 132),
+	Vector3.new(90, 0, -132), Vector3.new(90, 0, 132), Vector3.new(-90, 0, -132),
+}
+Config.BuyerSpots = { -- même ordre que Config.Buyers
+	Vector3.new(0, 0, 34), Vector3.new(-90, 0, 34), Vector3.new(90, 0, 34), Vector3.new(90, 0, -34), Vector3.new(0, 0, -34),
+}
+Config.AirportSpot = Vector3.new(-90, 0, -34)
+Config.CrossStreets = { -135, -45, 45, 135 }
+
+-- Rue transversale la plus courte pour aller de fromX à toX
+function Config.streetBetween(fromX: number, toX: number): number
+	local street, best = 0, math.huge
+	for _, x in ipairs(Config.CrossStreets) do
+		local cost = math.abs(fromX - x) + math.abs(toX - x)
+		if cost < best then
+			street, best = x, cost
+		end
+	end
+	return street
+end
+
+-- Tout regarde vers l'avenue
+function Config.facing(spot: Vector3): CFrame
+	return CFrame.lookAt(spot, Vector3.new(spot.X, 0, 0))
+end
+
 Config.LineById = {}
 for _, line in ipairs(Config.Lines) do
 	Config.LineById[line.id] = line
@@ -95,8 +124,9 @@ Config.Buyers = {
 Config.HEAT_MAX = 100
 Config.HEAT_DECAY = 0.2 -- par seconde
 Config.RAID_TIME = 30 -- secondes à tenir si on ne rentre pas à l'entrepôt
+Config.POLICE_START = 75 -- distance de départ de la voiture
 Config.RAID_FINE = 0.15 -- part de l'argent perdue si attrapé
-Config.POLICE_SPEED = 25
+Config.POLICE_SPEED = 24
 Config.WALK_SPEED = 20
 
 -- Billets en or : chance par billet ramassé ou dessiné, et valeur en billets normaux

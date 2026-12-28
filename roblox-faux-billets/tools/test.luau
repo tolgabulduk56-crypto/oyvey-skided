@@ -101,6 +101,9 @@ local kicked = 0
 roblox.implementMethod("Player", "Kick", function()
 	kicked += 1
 end)
+roblox.implementMethod("Workspace", "GetServerTimeNow", function()
+	return now
+end)
 roblox.implementMethod("Sound", "Play", function() end)
 roblox.implementMethod("TweenService", "Create", function(_, o, _info, goal)
 	return {
@@ -269,8 +272,7 @@ local function buyerPrompt(i)
 	return workspace.Carte["Client_" .. Config.Buyers[i].id].Head.ProximityPrompt
 end
 local function sellAt(p, i)
-	local a = (i - 0.5) * math.pi / 3
-	go(p, Vector3.new(math.sin(a) * 60, 0, math.cos(a) * 60))
+	go(p, (Config.facing(Config.BuyerSpots[i]) * CFrame.new(0, 0, -5)).Position)
 	signal(buyerPrompt(i), "Triggered"):Fire(p)
 	run(0.3)
 end
@@ -502,9 +504,21 @@ if gotRaid then
 	run(8)
 	check(state().raid == nil and state().cash < cash + 1 and toClient.Notice[1] == "caught", "immobile : attrapé, amende")
 	assert(force())
-	go(me, at(me, 0, 0))
+	-- fuite à pied par les rues, depuis la banque jusqu'à ma base, de l'autre côté de l'avenue
+	local home = plotOf(me):GetAttribute("CF").Position
+	local side = math.sign(home.Z)
+	local street = Config.streetBetween(Config.BuyerSpots[5].X, home.X)
+	local pos = me.Character.HumanoidRootPart.CFrame.Position
+	for _, w in { Vector3.new(street, 0, pos.Z), Vector3.new(street, 0, side * 90), Vector3.new(home.X, 0, side * 90), home } do
+		while (w - pos * Vector3.new(1, 0, 1)).Magnitude > 1 and state().raid do
+			local d = w - pos * Vector3.new(1, 0, 1)
+			pos += d.Unit * math.min(2, d.Magnitude)
+			go(me, pos * Vector3.new(1, 0, 1))
+			run(0.1)
+		end
+	end
 	run(0.5)
-	check(state().raid == nil and seen.escaped ~= nil, "rentrer à l'entrepôt sauve")
+	check(state().raid == nil and seen.escaped ~= nil, "courir à 20 studs/s par les rues permet de semer la police")
 end
 go(me, at(me, 0, -16))
 client(3)
