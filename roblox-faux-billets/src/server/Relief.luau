@@ -20,8 +20,7 @@ local FLAT = {
 local FIELDS = { -- champs de la ferme
 	{ 160, -420, 28, 30, M.Ground }, { 224, -420, 28, 30, M.LeafyGrass }, { 160, -362, 28, 22, M.Sandstone },
 }
--- Lac, rivière, étang : points suivis avec leur largeur
-local WATERWAY = { { -430, -330, 88 }, { -412, -215, 24 }, { -385, -130, 18 }, { -368, -50, 17 }, { -370, 50, 17 }, { -396, 150, 20 }, { -436, 230, 26 }, { -446, 300, 56 } }
+local WATERWAY = Config.Water
 
 local heights: { number } = {}
 local kinds: { Enum.Material } = {}

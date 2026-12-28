@@ -1599,6 +1599,28 @@ local function effect(class: string, props: Props)
 	e.Parent = Lighting
 end
 
+-- Lingots cachés : chaque client efface ceux qu'il a déjà trouvés
+World.ingots = {} :: { Vector3 }
+local function buildIngots(root: Instance)
+	local folder = Instance.new("Folder")
+	folder.Name = "Lingots"
+	for i, p in ipairs(Config.Ingots) do
+		local y = math.max(Relief.height(p[1], p[2]), 0) + 1.6
+		local bar = part(folder, Vector3.new(2.4, 0.8, 1.1), CFrame.new(p[1], y, p[2]) * CFrame.Angles(0, i, 0.25), rgb(255, 200, 50), M.Metal, { Name = "Lingot" .. i, CanCollide = false, Reflectance = 0.3 })
+		local spark = Instance.new("ParticleEmitter")
+		spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		spark.Color = ColorSequence.new(rgb(255, 226, 120))
+		spark.Size = NumberSequence.new(0.5, 0)
+		spark.Rate = 6
+		spark.Lifetime = NumberRange.new(1, 1.6)
+		spark.Speed = NumberRange.new(1.5, 3)
+		spark.SpreadAngle = Vector2.new(180, 180)
+		spark.Parent = bar
+		World.ingots[i] = Vector3.new(p[1], y, p[2])
+	end
+	folder.Parent = root
+end
+
 -- Mallette perdue, visible de loin
 function World.loot(position: Vector3): Model
 	local m = Instance.new("Model")
@@ -1615,17 +1637,56 @@ function World.loot(position: Vector3): Model
 	return m
 end
 
--- Trottinette fixée sous le joueur
-function World.scooter(root: BasePart): Model
+-- Véhicule fixé sous le joueur : trottinette, moto ou voiture de sport
+function World.ride(root: BasePart, level: number): Model
 	local m = Instance.new("Model")
-	m.Name = "Trottinette"
-	local cf = root.CFrame
-	part(m, Vector3.new(1.1, 0.25, 4.4), cf * CFrame.new(0, -2.75, -0.4), rgb(255, 206, 70), M.Metal)
-	part(m, Vector3.new(0.25, 3.8, 0.25), cf * CFrame.new(0, -1, -2.6), rgb(40, 44, 54), M.Metal)
-	part(m, Vector3.new(2.2, 0.25, 0.25), cf * CFrame.new(0, 0.9, -2.6), rgb(40, 44, 54), M.Rubber)
-	part(m, Vector3.new(0.4, 0.4, 0.2), cf * CFrame.new(0, 0.5, -2.8), rgb(255, 250, 210), M.Neon)
-	for _, z in ipairs({ -2.6, 1.6 }) do
-		cylinder(m, 0.45, 0.3, cf * CFrame.new(0, -2.75, z) * CFrame.Angles(0, 0, math.rad(90)), rgb(28, 28, 32), M.Rubber)
+	m.Name = "Vehicule"
+	local cf = root.CFrame * CFrame.new(0, -3, 0) -- au niveau du sol
+	local dark, red, back = rgb(34, 36, 44), rgb(214, 40, 48), CFrame.Angles(0, math.pi, 0)
+	local shiny = { Reflectance = 0.15 }
+	if level == 1 then
+		part(m, Vector3.new(1.1, 0.25, 4.4), cf * CFrame.new(0, 0.25, -0.4), rgb(255, 206, 70), M.Metal)
+		part(m, Vector3.new(0.25, 3.8, 0.25), cf * CFrame.new(0, 2, -2.6), dark, M.Metal)
+		part(m, Vector3.new(2.2, 0.25, 0.25), cf * CFrame.new(0, 3.9, -2.6), dark, M.Rubber)
+		part(m, Vector3.new(0.4, 0.4, 0.2), cf * CFrame.new(0, 3.5, -2.8), rgb(255, 250, 210), M.Neon)
+		for _, z in ipairs({ -2.6, 1.6 }) do
+			cylinder(m, 0.45, 0.3, cf * CFrame.new(0, 0.45, z), rgb(28, 28, 32), M.Rubber, true)
+		end
+	elseif level == 2 then
+		for _, z in ipairs({ -2.9, 2.6 }) do
+			cylinder(m, 1.15, 0.7, cf * CFrame.new(0, 1.15, z), rgb(26, 26, 30), M.Rubber, true)
+			cylinder(m, 0.6, 0.76, cf * CFrame.new(0, 1.15, z), rgb(190, 194, 204), M.Metal, true)
+		end
+		part(m, Vector3.new(0.9, 1.1, 2.6), cf * CFrame.new(0, 1.3, -0.1), rgb(120, 124, 134), M.Metal)
+		part(m, Vector3.new(1.1, 0.8, 1.8), cf * CFrame.new(0, 2.2, -1.2), red, nil, shiny)
+		part(m, Vector3.new(1, 0.4, 2.4), cf * CFrame.new(0, 2, 0.9), dark, M.Leather)
+		wedge(m, Vector3.new(0.9, 0.6, 1.3), cf * CFrame.new(0, 2.1, 2.6) * back, red, nil, shiny)
+		part(m, Vector3.new(0.3, 2.6, 0.3), cf * CFrame.new(0, 2.2, -2.5) * CFrame.Angles(math.rad(22), 0, 0), rgb(190, 194, 204), M.Metal)
+		part(m, Vector3.new(2.6, 0.25, 0.25), cf * CFrame.new(0, 3.3, -2), dark, M.Rubber)
+		part(m, Vector3.new(0.8, 0.6, 0.3), cf * CFrame.new(0, 2.8, -2.8), rgb(255, 250, 215), M.Neon)
+		part(m, Vector3.new(0.7, 0.25, 0.2), cf * CFrame.new(0, 2.1, 3.25), rgb(255, 50, 50), M.Neon)
+		for _, x in ipairs({ -0.65, 0.65 }) do
+			cylinder(m, 0.22, 2.6, cf * CFrame.new(x, 0.8, 1.6) * CFrame.Angles(0, math.rad(90), 0), rgb(200, 204, 212), M.Metal, true)
+		end
+	else
+		part(m, Vector3.new(6, 1, 11.4), cf * CFrame.new(0, 1.2, 0), red, nil, shiny)
+		wedge(m, Vector3.new(5.8, 0.8, 4), cf * CFrame.new(0, 2.1, -3.6), red, nil, shiny) -- capot
+		part(m, Vector3.new(5.8, 0.9, 2.4), cf * CFrame.new(0, 2.1, 4.2), red, nil, shiny)
+		for _, x in ipairs({ -2.6, 2.6 }) do
+			part(m, Vector3.new(0.5, 0.9, 5), cf * CFrame.new(x, 2.1, 0.6), red, nil, shiny) -- portières
+			part(m, Vector3.new(1.3, 0.3, 0.2), cf * CFrame.new(x * 0.8, 1.6, -5.72), rgb(255, 250, 220), M.Neon)
+			part(m, Vector3.new(1.5, 0.3, 0.2), cf * CFrame.new(x * 0.8, 1.9, 5.72), rgb(255, 40, 40), M.Neon)
+			part(m, Vector3.new(0.4, 0.9, 0.4), cf * CFrame.new(x * 0.8, 2.9, 5), dark, M.Metal)
+			for _, z in ipairs({ -3.6, 3.6 }) do
+				cylinder(m, 1.1, 0.9, cf * CFrame.new(x * 1.06, 1.1, z), rgb(24, 24, 28), M.Rubber, true)
+				cylinder(m, 0.65, 1, cf * CFrame.new(x * 1.06, 1.1, z), rgb(255, 206, 90), M.Metal, true)
+			end
+		end
+		part(m, Vector3.new(0.7, 0.05, 11.45), cf * CFrame.new(0, 1.74, 0), rgb(250, 250, 250))
+		part(m, Vector3.new(5.2, 1.2, 0.15), cf * CFrame.new(0, 3, -1.9) * CFrame.Angles(math.rad(-28), 0, 0), rgb(150, 200, 225), M.Glass, { Transparency = 0.5 })
+		part(m, Vector3.new(4.6, 0.5, 2), cf * CFrame.new(0, 1.9, 0.6), dark, M.Leather) -- banquette
+		part(m, Vector3.new(4.6, 1.8, 0.5), cf * CFrame.new(0, 2.9, 1.9) * CFrame.Angles(math.rad(-8), 0, 0), dark, M.Leather)
+		part(m, Vector3.new(6, 0.25, 1.4), cf * CFrame.new(0, 3.4, 5.1), dark, M.Metal) -- aileron
 	end
 	for _, d in ipairs(m:GetChildren()) do
 		local p = d :: Part
@@ -1667,6 +1728,7 @@ function World.build()
 	root.Name = "Carte"
 	buildCity(root)
 	buildValley(root)
+	buildIngots(root)
 
 	-- fontaine et pièce géante au centre
 	cylinder(root, 12, 1.6, CFrame.new(0, 0.8, 0), rgb(214, 210, 204), M.Marble)

@@ -40,7 +40,7 @@ type Session = {
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
 	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, fixer: { time: number, wait: number, ready: number, model: Model? }?, wear: number, breakAt: number,
 	paint: number, paintAt: number,
-	play: number, playDay: number, gifts: number, riding: Model?,
+	play: number, playDay: number, gifts: number, riding: Model?, found: { number },
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
@@ -83,7 +83,7 @@ local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
 		tired = s.tired, wanted = s.wanted, broken = s.broken, fixAt = if s.broken and s.fixer then s.fixer.ready else nil,
-		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
+		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
@@ -116,7 +116,7 @@ local function save(s: Session): boolean
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
 		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
-		play = s.play, playDay = s.playDay, gifts = s.gifts,
+		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found),
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -197,6 +197,7 @@ local function applyPasses(s: Session)
 	for _, talent in ipairs(Config.Talents) do
 		s.levels[talent.key] = s.talents[talent.key] or 0
 	end
+	s.levels.lingots = #s.found
 	for _, pass in ipairs(Config.Passes) do
 		s.levels[pass.key] = if s.passes[pass.key] then 1 else 0
 	end
@@ -532,9 +533,10 @@ local function setRiding(s: Session, on: boolean)
 	local root = rootOf(s.player)
 	local humanoid = root and (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
 	if root and humanoid then
-		humanoid.WalkSpeed = if on then Config.RIDE_SPEED else Config.WALK_SPEED
+		local level = math.clamp(s.levels.trottinette, 1, #Config.Rides)
+		humanoid.WalkSpeed = if on then Config.Rides[level].speed else Config.WALK_SPEED
 		if on then
-			s.riding = World.scooter(root)
+			s.riding = World.ride(root, level)
 		end
 	end
 	s.dirty = true
@@ -643,9 +645,9 @@ local function buy(s: Session, id: string)
 		return
 	elseif id == "rouler" then
 		if s.levels.trottinette == 0 then
-			notice(s, "error", "Achète d'abord la trottinette sur l'ordinateur")
+			notice(s, "error", "Achète d'abord un véhicule sur l'ordinateur")
 		elseif s.raid then
-			notice(s, "error", "Pas de trottinette pendant une descente !")
+			notice(s, "error", "Pas de véhicule pendant une descente !")
 		else
 			setRiding(s, s.riding == nil)
 		end
@@ -702,8 +704,12 @@ local function buy(s: Session, id: string)
 		s.levels[id] = level + 1
 		notice(s, "buy", `🎛️ {Config.effect(id, level + 1)}`)
 	elseif id == "trottinette" then
-		s.levels[id] = 1
-		notice(s, "buy", "🛴 Trottinette achetée ! Touche V ou bouton ROULER")
+		s.levels[id] = level + 1
+		if s.riding then
+			setRiding(s, true) -- passe tout de suite sur le nouveau
+		end
+		local ride = Config.Rides[level + 1]
+		notice(s, "buy", `{ride.icon} {ride.name} ! Touche V ou bouton ROULER`)
 	else -- employé : commence tout de suite
 		s.levels[id] = level + 1
 		World.setTeam(s.plot, s.levels)
@@ -1150,7 +1156,26 @@ callFixer = function(s: Session)
 	notice(s, "parcel", `🚐 Le réparateur arrive ({Config.money(price)})`)
 end
 
+local function stepIngots(s: Session)
+	local root = rootOf(s.player)
+	if not root or #s.found >= #Config.Ingots then
+		return
+	end
+	for i, position in ipairs(World.ingots) do
+		if (root.CFrame.Position - position).Magnitude < 7 and not table.find(s.found, i) then
+			table.insert(s.found, i)
+			s.levels.lingots = #s.found
+			refreshPlot(s)
+			s.dirty = true
+			notice(s, "trophy", `🪙 Lingot caché {#s.found}/{#Config.Ingots} ! Tes billets valent +{#s.found * 2} % pour toujours`)
+			notice(s, "spark", "lingot")
+			task.spawn(save, s)
+		end
+	end
+end
+
 local function step(s: Session, dt: number)
+	stepIngots(s)
 	stepTrouble(s)
 	stepFixer(s, dt)
 	stepGifts(s, dt)
@@ -1374,6 +1399,18 @@ local function loadCounts(raw: any, max: number): { [string]: number }
 	return counts
 end
 
+local function loadFound(raw: any): { number }
+	local found = {}
+	if type(raw) == "table" then
+		for i = 1, #Config.Ingots do
+			if table.find(raw, i) then
+				table.insert(found, i)
+			end
+		end
+	end
+	return found
+end
+
 local function ownedPasses(userId: number): { [string]: boolean }
 	local owned = {}
 	for _, pass in ipairs(Config.Passes) do
@@ -1460,7 +1497,7 @@ local function onPlayer(player: Player)
 		broken = false, wear = 0, breakAt = math.random(Config.BREAK_MIN, Config.BREAK_MAX),
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
-		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil,
+		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = loadFound(d.found),
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),

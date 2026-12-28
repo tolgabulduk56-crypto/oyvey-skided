@@ -665,6 +665,11 @@ signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = robl
 run(80)
 client(0.3)
 snap("hud_telephone", gui)
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.M }, false)
+client(0.3)
+check(gui:FindFirstChild("Carte", true).Visible, "la carte s'ouvre")
+snap("hud_carte", gui)
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.M }, false)
 signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.T }, false)
 offer = waitOffer()
 phoneEvent:FireServer("accepter", offer.id)
@@ -969,6 +974,14 @@ if out then
 		end
 	end
 	World.setBase(World.makePlot(copies, 5), 0) -- le tout début de partie
+	for level = 1, 3 do
+		local stand = Instance.new("Part")
+		stand.Transparency = 1
+		stand.CFrame = CFrame.new(20 + level * 9, 3, -40)
+		stand.Parent = Instance.new("Folder")
+		stand.Parent.Parent = copies
+		World.ride(stand, level)
+	end
 	snap("bases", copies)
 	for _, w in welds do
 		w.b.CFrame = w.a.CFrame * w.gap
@@ -1086,9 +1099,25 @@ check(not state().riding, "pas de trottinette sans l'acheter")
 press("trottinette")
 press("rouler")
 local rider = me.Character
-check(state().riding and rider.Humanoid.WalkSpeed == Config.RIDE_SPEED and rider:FindFirstChild("Trottinette") ~= nil, "la trottinette accélère")
+check(state().riding and rider.Humanoid.WalkSpeed == Config.Rides[1].speed and rider:FindFirstChild("Vehicule") ~= nil, "la trottinette accélère")
 press("rouler")
-check(not state().riding and rider.Humanoid.WalkSpeed == Config.WALK_SPEED and not rider:FindFirstChild("Trottinette"), "on descend de la trottinette")
+check(not state().riding and rider.Humanoid.WalkSpeed == Config.WALK_SPEED and not rider:FindFirstChild("Vehicule"), "on descend de la trottinette")
+do -- lingots cachés
+	local value = Config.billValue(state().levels, state().rebirths)
+	for i, p in Config.Ingots do
+		local Relief = env.require(place:GetService("ServerScriptService").Relief)
+		assert(Relief.edge(p[1], p[2]) < 0.97, "lingot hors de portée " .. i)
+		assert(Relief.height(p[1], p[2]) < 30, "lingot trop haut " .. i)
+	end
+	local first = workspace.Carte.Lingots.Lingot2.CFrame.Position
+	go(me, first)
+	run(0.5)
+	check(#state().found == 1 and Config.billValue(state().levels, state().rebirths) >= value, "un lingot caché trouvé")
+	run(1)
+	check(#state().found == 1, "un lingot ne compte qu'une fois")
+	local saved = state().levels.lingots
+	assert(saved == 1, "bonus appliqué")
+end
 run(1)
 before = state().sheets
 press("code: bienvenue ")

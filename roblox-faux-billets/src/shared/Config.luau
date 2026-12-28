@@ -92,6 +92,14 @@ Config.Roads = {
 	{ points = { { 122, 420 }, { 200, 424 }, { 300, 470 }, { 340, 482 } } },
 	{ points = { { 250, -492 }, { 246, -440 }, { 262, -390 } } },
 }
+-- Lac, rivière, étang : points suivis (x, z) avec leur demi-largeur
+Config.Water = { { -430, -330, 88 }, { -412, -215, 24 }, { -385, -130, 18 }, { -368, -50, 17 }, { -370, 50, 17 }, { -396, 150, 20 }, { -436, 230, 26 }, { -446, 300, 56 } }
+-- Lingots cachés dans la vallée (x, z) : chacun augmente pour toujours la valeur des billets
+Config.INGOT_BONUS = 0.02
+Config.Ingots = {
+	{ -366, -330 }, { -404, -22 }, { 334, -432 }, { 60, 332 }, { -578, 112 }, { -446, 368 },
+	{ 610, -40 }, { 380, -470 }, { -230, -560 }, { -250, 560 }, { 330, 300 }, { -620, -300 },
+}
 Config.City = Vector3.new(272, 0, 232) -- demi-tailles de la ville
 Config.RIVER_X = -369 -- le pont est là, dans l'axe de l'avenue
 
@@ -190,7 +198,7 @@ Config.Counters = {
 	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 4, 8 }, base = 120000, growth = 1.6 },
 	magasinier = { title = "Magasinier", icon = "📋", limits = { 0, 0, 1, 1 }, base = 150000, growth = 1 },
 	reglages = { title = "Réglages fins", icon = "🎛️", limits = { 10, 20, 35, 50 }, base = 200, growth = 1.38 },
-	trottinette = { title = "Trottinette", icon = "🛴", limits = { 1, 1, 1, 1 }, base = 400, growth = 1 },
+	trottinette = { title = "Véhicule", icon = "🛵", limits = { 1, 2, 3, 3 }, base = 400, growth = 150 },
 	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
 }
 Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
@@ -222,7 +230,11 @@ Config.Ranks = {
 Config.LOOKOUT = 0.15 -- suspicion en moins par guetteur
 Config.WAGE = 0.012 -- salaire par employé et par minute, en part d'un sac plein
 Config.WAGE_EVERY = 60
-Config.RIDE_SPEED = 34 -- vitesse en trottinette (interdite pendant une descente de police)
+Config.Rides = { -- véhicules, dans l'ordre d'achat (interdits pendant une descente de police)
+	{ name = "Trottinette", icon = "🛴", speed = 34 },
+	{ name = "Moto", icon = "🏍️", speed = 50 },
+	{ name = "Voiture de sport", icon = "🏎️", speed = 68 },
+}
 
 -- Jour et nuit : la nuit, la police est moins attentive
 Config.DAY_TIME = 420 -- durée du jour en secondes
@@ -408,6 +420,7 @@ function Config.newLevels(): Levels
 		levels[talent.key] = 0
 	end
 	levels.greve = 0
+	levels.lingots = 0
 	return levels
 end
 
@@ -438,6 +451,7 @@ end
 function Config.billValue(levels: Levels, rebirths: number): number
 	local value = math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
 	value = math.floor(value * (1 + levels.talValeur * 0.1) + 0.001)
+	value = math.floor(value * (1 + levels.lingots * Config.INGOT_BONUS) + 0.001)
 	value = math.floor(value * (1 + levels.reglages * Config.TUNE_BONUS) + 0.001)
 	if levels.passArgent > 0 then
 		value *= 2
@@ -683,7 +697,8 @@ function Config.effect(id: string, level: number): string
 	elseif id == "reglages" then
 		return `Niveau {level} : +{math.round(level * Config.TUNE_BONUS * 100)} % de valeur`
 	elseif id == "trottinette" then
-		return if level > 0 then "Touche V pour rouler" else "Traverse la ville très vite"
+		local ride = Config.Rides[level]
+		return if ride then `{ride.icon} {ride.name} : vitesse {ride.speed}` else "À pied"
 	elseif id == "magasinier" then
 		return if level > 0 then "Commande et range tout seul" else "Gère feuilles et encre"
 	elseif id == "guetteurs" then

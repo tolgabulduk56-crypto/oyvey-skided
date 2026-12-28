@@ -196,24 +196,25 @@ local truckText = label(truckBox, 0, 2, 102, 22, "", 15, WHITE, TITLE, Enum.Text
 local truckTime = label(truckBox, 0, 21, 102, 20, "", 13, GOLD, BODY, Enum.TextXAlignment.Center)
 
 -- Gauche : seulement le téléphone et la trottinette, le reste est dans l'ordinateur
-local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(80, 168), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
-local function menuButton(column: number, row: number, icon: string, name: string, color: Color3): (TextButton, Frame, TextLabel, TextLabel)
+local menu = make("Frame", root, { Name = "Menu", Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(80, 256), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1 })
+local function menuButton(column: number, row: number, icon: string, name: string, color: Color3): (TextButton, Frame, TextLabel, TextLabel, TextLabel)
 	local b = make("TextButton", menu, {
 		Position = UDim2.fromOffset(column * 88, row * 88), Size = UDim2.fromOffset(80, 80),
 		BackgroundColor3 = color, BorderSizePixel = 0, Text = "", AutoButtonColor = true,
 	})
 	corner(b, 24)
 	chunky(b)
-	label(b, 0, 5, 80, 40, icon, 33, WHITE, BODY, Enum.TextXAlignment.Center)
+	local face = label(b, 0, 5, 80, 40, icon, 33, WHITE, BODY, Enum.TextXAlignment.Center)
 	local caption = label(b, 0, 44, 80, 22, name, 15, INK, TITLE, Enum.TextXAlignment.Center)
 	local dot = frame(b, UDim2.new(1, -6, 0, 6), UDim2.fromOffset(32, 32), Vector2.new(0.5, 0.5), RED, 16)
 	outline(dot, INK, 3)
 	local count = label(dot, 0, 0, 32, 32, "", 18, WHITE, TITLE, Enum.TextXAlignment.Center)
 	dot.Visible = false
-	return b, dot, count, caption
+	return b, dot, count, caption, face
 end
 local phoneButton, phoneBadge, phoneBadgeText = menuButton(0, 0, "📱", "OFFRES", rgb(178, 150, 255))
-local rideButton, _, _, rideCaption = menuButton(0, 1, "🛴", "ROULER", rgb(150, 224, 212))
+local rideButton, _, _, rideCaption, rideIcon = menuButton(0, 1, "🛴", "ROULER", rgb(150, 224, 212))
+local mapButton = menuButton(0, 2, "🗺️", "CARTE", rgb(255, 206, 110))
 local rideOwned = false
 rideButton.Activated:Connect(function()
 	remotes.Buy:FireServer(if rideOwned then "rouler" else "trottinette") -- premier appui : l'acheter
@@ -223,7 +224,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -716,6 +717,152 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- Carte de la vallée. Dessinée à la première ouverture ; toucher la carte pose un repère.
+local MAP_W, MAP_H = 1400, 1320 -- studs visibles
+local MAP = UDim2.fromOffset(594, 560)
+local mapPanel = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(618, 626), Vector2.new(0.5, 0.5), PANEL, 26)
+mapPanel.Name = "Carte"
+mapPanel.Visible = false
+mapPanel.Active = true
+mapPanel.ZIndex = 30
+outline(mapPanel, INK, 5)
+label(mapPanel, 20, 10, 200, 36, "Carte", 26, GOLD, TITLE)
+local ingotText = label(mapPanel, 130, 10, 420, 36, "", 16, WHITE, BODY)
+local mapClose = make("TextButton", mapPanel, {
+	Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(40, 38), AnchorPoint = Vector2.new(1, 0),
+	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 20, Font = TITLE, TextColor3 = WHITE,
+})
+corner(mapClose, 12)
+local mapArea = make("TextButton", mapPanel, {
+	Position = UDim2.fromOffset(12, 54), Size = MAP, BackgroundColor3 = rgb(226, 234, 244), BorderSizePixel = 0, Text = "", AutoButtonColor = false, ClipsDescendants = true,
+})
+corner(mapArea, 18)
+local function onMap(x: number, z: number): UDim2
+	return UDim2.fromScale(0.5 + x / MAP_W, 0.5 + z / MAP_H)
+end
+local function mapBox(x: number, z: number, w: number, d: number, color: Color3, radius: number, turn: number?): Frame
+	local f = frame(mapArea, onMap(x, z), UDim2.fromScale(w / MAP_W, d / MAP_H), Vector2.new(0.5, 0.5), color, radius)
+	f.Rotation = turn or 0
+	return f
+end
+local function mapLine(a: Vector3, b: Vector3, width: number, color: Color3)
+	local d = b - a
+	mapBox((a.X + b.X) / 2, (a.Z + b.Z) / 2, d.Magnitude + width * 0.8, width, color, 3, math.deg(math.atan2(d.Z, d.X)))
+end
+local function mapIcon(icon: string, size: number): TextLabel
+	return make("TextLabel", mapArea, {
+		Size = UDim2.fromOffset(size + 8, size + 8), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = icon, TextSize = size, Font = BODY, TextColor3 = WHITE, ZIndex = 6,
+	})
+end
+local function mapName(x: number, z: number, str: string)
+	make("TextLabel", mapArea, {
+		Position = onMap(x, z), Size = UDim2.fromOffset(130, 18), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Text = str, TextSize = 13, Font = TITLE,
+		TextColor3 = WHITE, TextStrokeTransparency = 0.2, TextStrokeColor3 = INK, ZIndex = 5,
+	})
+end
+local mapPins: { [string]: TextLabel } = {}
+local marker: Vector3? = nil
+local function drawMap()
+	mapBox(0, 0, 1330, 1250, rgb(132, 138, 148), 120)
+	mapBox(0, 0, 1240, 1160, rgb(112, 166, 88), 110)
+	mapBox(192, -395, 130, 112, rgb(196, 168, 104), 6)
+	for i = 1, #Config.Water do
+		local a, b = Config.Water[i], Config.Water[i + 1]
+		mapBox(a[1], a[2], a[3] * 2, a[3] * 2, rgb(74, 150, 214), 60)
+		if b then
+			mapLine(Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2]), math.min(a[3], b[3]) * 2, rgb(74, 150, 214))
+		end
+	end
+	mapBox(0, 0, 560, 206, rgb(188, 188, 196), 6)
+	local road = rgb(70, 74, 88)
+	for r in ipairs(Config.Roads) do
+		local path = Config.roadPath(r, 34)
+		for i = 1, #path - 1 do
+			mapLine(path[i], path[i + 1], 15, road)
+		end
+	end
+	for _, z in ipairs({ -90, 0, 90 }) do
+		mapBox(0, z, 540, 18, road, 2)
+	end
+	for _, x in ipairs(Config.CrossStreets) do
+		mapBox(x, 0, 14, 180, road, 2)
+	end
+	for _, spot in ipairs(Config.PlotSpots) do
+		mapBox(spot.X, spot.Z + math.sign(spot.Z) * 14, 50, 50, rgb(150, 104, 84), 5)
+	end
+	mapName(0, -215, "CENTRE-VILLE")
+	mapName(-430, -330, "LAC")
+	mapName(-500, -118, "VIEUX VILLAGE")
+	mapName(60, 420, "LOTISSEMENT")
+	mapName(210, -395, "FERME")
+	for i, spot in ipairs(Config.BuyerSpots) do
+		mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
+	end
+	mapIcon("✈️", 17).Position = onMap(Config.AirportSpot.X, Config.AirportSpot.Z)
+	for _, pin in ipairs({ { "base", "🏠", 26 }, { "rdv", "📱", 26 }, { "mallette", "💼", 26 }, { "police", "🚓", 24 }, { "repere", "🚩", 26 }, { "moi", "🔵", 20 } }) do
+		mapPins[pin[1] :: string] = mapIcon(pin[2] :: string, pin[3] :: number)
+	end
+end
+local function updateMap()
+	local s = state :: any
+	if not mapPanel.Visible or not s then
+		return
+	end
+	local function pin(id: string, at: Vector3?)
+		mapPins[id].Visible = at ~= nil
+		if at then
+			mapPins[id].Position = onMap(math.clamp(at.X, -690, 690), math.clamp(at.Z, -650, 650))
+		end
+	end
+	local function place(name: string): Vector3?
+		local m = workspace:FindFirstChild(name)
+		local p = m and m:FindFirstChildWhichIsA("BasePart")
+		return if p then p.CFrame.Position else nil
+	end
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	pin("moi", if hrp then hrp.CFrame.Position else nil)
+	pin("base", Config.PlotSpots[s.plot])
+	pin("rdv", if s.deal then Config.dealFrame(s.deal.spot).Position else nil)
+	pin("mallette", place("Mallette"))
+	pin("police", if s.raid then place("Police") else nil)
+	pin("repere", marker)
+	ingotText.Text = `🪙 Lingots cachés : {#s.found}/{#Config.Ingots}  (+{#s.found * 2} % de valeur)`
+end
+local function toggleMap(open: boolean?)
+	local show = if open == nil then not mapPanel.Visible else open
+	if show and not mapPins.moi then
+		drawMap()
+	end
+	mapPanel.Visible = show
+	if show then
+		shop.Visible, phone.Visible = false, false
+		updateMap()
+	end
+	play(click, if show then 1.2 else 0.9)
+end
+mapButton.Activated:Connect(function()
+	toggleMap()
+end)
+mapClose.Activated:Connect(function()
+	toggleMap(false)
+end)
+mapArea.Activated:Connect(function(input)
+	if not input then
+		return
+	end
+	local at = (Vector2.new(input.Position.X, input.Position.Y) - mapArea.AbsolutePosition) / mapArea.AbsoluteSize
+	local spot = Vector3.new((at.X - 0.5) * MAP_W, 0, (at.Y - 0.5) * MAP_H)
+	-- toucher le repère l'enlève
+	marker = if marker and (marker - spot).Magnitude < 40 then nil else spot
+	play(click, 1.4)
+	updateMap()
+end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.M then
+		toggleMap()
+	end
+end)
+
 -- Panne : appeler le réparateur, de n'importe où en ville
 local fixerButton = make("TextButton", root, {
 	Position = UDim2.new(0.5, 0, 0, 146), Size = UDim2.fromOffset(360, 48), AnchorPoint = Vector2.new(0.5, 0),
@@ -952,6 +1099,15 @@ local function updateArrow()
 	if not attachment and hrp then
 		attachment = hrp:FindFirstChild("Fleche") or make("Attachment", hrp, { Name = "Fleche" })
 	end
+	-- un repère posé sur la carte passe avant l'objectif, sauf pendant une descente
+	if marker and hrp and not (state and (state :: any).raid) then
+		if ((hrp.CFrame.Position - marker) * Vector3.new(1, 0, 1)).Magnitude < 14 then
+			marker = nil
+			play(ping, 1.6)
+		else
+			position, color = marker + Vector3.new(0, 2, 0), WHITE
+		end
+	end
 	if position and attachment then
 		targetPart.CFrame = CFrame.new(nextStep(hrp.CFrame.Position, position))
 		beam.Attachment0 = attachment
@@ -1163,6 +1319,7 @@ local function render(s: State)
 	tabButtons.talents.Text = if points > 0 then `🧬 Talents ({points})` else "🧬 Talents"
 	rideOwned = s.levels.trottinette > 0
 	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0, s.rebirths))
+	rideIcon.Text = Config.Rides[math.max(1, s.levels.trottinette)].icon
 	rideCaption.TextSize = if s.riding then 12 else 15
 	tabButtons.materiel.Text = if affordable > 0 then `🔧 Matériel ({affordable})` else "🔧 Matériel"
 
@@ -1696,12 +1853,51 @@ local function updateRoof(belt: Belt)
 end
 
 local textAt = 0
+-- Position assise en moto et en voiture (animations fournies par Roblox)
+local sitTrack: AnimationTrack? = nil
+local ingotFolder = map:WaitForChild("Lingots")
+local shownFound = -1
+local function updateRide(s: any)
+	local sit = s.riding and s.levels.trottinette >= 2
+	if sit and not sitTrack then
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+		if animator then
+			local animation = Instance.new("Animation")
+			animation.AnimationId = if humanoid.RigType == Enum.HumanoidRigType.R15 then "rbxassetid://2506281703" else "rbxassetid://178130996"
+			local track = animator:LoadAnimation(animation)
+			track.Priority = Enum.AnimationPriority.Action
+			track.Looped = true
+			track:Play(0.1)
+			sitTrack = track
+		end
+	elseif not sit and sitTrack then
+		sitTrack:Stop(0.1)
+		sitTrack = nil
+	end
+	if #s.found ~= shownFound then
+		shownFound = #s.found
+		for i = 1, #Config.Ingots do
+			local bar = ingotFolder:FindFirstChild("Lingot" .. i)
+			if bar and table.find(s.found, i) then
+				bar.Transparency = 1
+				bar.ParticleEmitter.Enabled = false
+			end
+		end
+	end
+end
+player.CharacterAdded:Connect(function()
+	sitTrack = nil
+end)
+
 local function updateTexts()
+	updateMap()
 	for _, belt in ipairs(belts) do
 		updateRoof(belt)
 	end
 	local s = state
 	if s then
+		updateRide(s)
 		if #s.orders == 0 then
 			truckTime.Text = "rien en route"
 		else
