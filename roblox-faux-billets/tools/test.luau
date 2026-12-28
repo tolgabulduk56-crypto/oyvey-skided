@@ -251,14 +251,37 @@ env = {
 	-- absent de Lune
 	TweenInfo = { new = function() return {} end },
 }
-for _, k in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "ColorSequence", "ColorSequenceKeypoint", "NumberSequence", "NumberRange" } do
+for _, k in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "ColorSequence", "ColorSequenceKeypoint", "NumberSequence", "NumberRange", "Region3" } do
 	env[k] = roblox[k]
 end
 
 local Config = env.require(place:GetService("ReplicatedStorage").Shared.Config)
 local goldChance = Config.GOLD_CHANCE
 Config.GOLD_CHANCE = 0 -- hasard coupé pour les vérifications exactes
+-- Terrain : on compte ce qui est écrit
+local voxels, waterVoxels, blocks = 0, 0, 0
+roblox.implementMethod("Terrain", "SetMaterialColor", function() end)
+roblox.implementMethod("Terrain", "WriteVoxels", function(_, region, cell, materials, fill)
+	assert(cell == 4 and #materials == #fill, "bloc de terrain mal formé")
+	local size = region.Size / 4
+	assert(size.X == #materials and size.Y == #materials[1] and size.Z == #materials[1][1], "taille du bloc")
+	blocks += 1
+	voxels += size.X * size.Y * size.Z
+	-- une colonne sur quatre suffit pour repérer l'eau
+	for i = 1, #materials, 4 do
+		for _, row in materials[i] do
+			for _, m in row do
+				if m == roblox.Enum.Material.Water then
+					waterVoxels += 1
+				end
+			end
+		end
+	end
+end)
+Instance.new("Terrain").Parent = workspace
+local began = os.clock()
 task.spawn(load(place:GetService("ServerScriptService").Main))
+print(string.format("      démarrage du serveur : %.1f s", os.clock() - began))
 local map = workspace.Entrepots
 
 local function join(id)
@@ -404,6 +427,7 @@ me = join(1)
 Players.LocalPlayer = me
 run(2)
 check(plotOf(me) ~= nil, "un entrepôt est attribué")
+print(string.format("      monde et terrain prêts : %.1f s", os.clock() - began))
 -- Lune ne connaît pas les soudures : on note les écarts pour les appliquer avant une image
 local welds = {}
 for _, w in workspace:GetDescendants() do
@@ -841,6 +865,62 @@ if gotRaid then
 	run(0.5)
 	check(state().raid == nil and seen.escaped ~= nil, "courir à 20 studs/s par les rues permet de semer la police")
 end
+do -- un rendez-vous dans la vallée, et c'est un piège : la police arrive de loin par la route
+	local phone = place:GetService("ReplicatedStorage").Remotes.Phone
+	local traps = {}
+	for i, t in Config.Trust do
+		traps[i], t.trap = t.trap, 1
+	end
+	local far
+	for _ = 1, 400 do
+		if state().deal then
+			break
+		end
+		fix()
+		go(me, at(me, 0, -16))
+		run(5)
+		for _, o in state().offers do
+			if Config.DealSpots[o.spot].far and not state().deal and not state().raid then
+				far = o.spot
+				phone:FireServer("accepter", o.id)
+				run(0.2)
+				break
+			elseif not Config.DealSpots[o.spot].far then
+				phone:FireServer("refuser", o.id)
+			end
+		end
+	end
+	assert(far and state().deal, "aucune offre hors de la ville")
+	fix()
+	fillBag(state().deal.count)
+	local spot = (Config.dealFrame(far) * CFrame.new(0, 0, -4)).Position
+	-- suivre la flèche à pied mène au rendez-vous
+	local pos, steps = at(me, 0, -30), 0
+	go(me, pos)
+	client(0.3)
+	while (pos - spot).Magnitude > 8 and steps < 900 and state().deal do
+		steps += 1
+		local goal = workspace.Objectif.CFrame.Position
+		local d = (goal - pos) * Vector3.new(1, 0, 1)
+		pos += d.Unit * math.min(3, d.Magnitude)
+		go(me, pos)
+		client(0.1)
+	end
+	check((pos - spot).Magnitude <= 8, `la flèche mène à « {Config.DealSpots[far].name} » en {steps * 3} studs`)
+	go(me, spot)
+	signal(workspace.Carte["Rendezvous" .. far]:FindFirstChild("ProximityPrompt", true), "Triggered"):Fire(me)
+	run(0.2)
+	local car = workspace:FindFirstChild("Police")
+	check(state().raid and car, "piège : descente dans la vallée")
+	local gap = (car:GetAttribute("But").Position - spot).Magnitude
+	check(gap > 180 and gap < 330, `la police part de loin ({math.floor(gap)} studs)`)
+	go(me, at(me, 0, 0))
+	run(1)
+	check(not state().raid, "à l'abri dans la base")
+	for i, t in Config.Trust do
+		t.trap = traps[i]
+	end
+end
 go(me, at(me, 0, -16))
 client(3)
 check(state().cash > 0, "l'argent rentre")
@@ -895,6 +975,39 @@ if out then
 	end
 	local real = env.require(place:GetService("ServerScriptService").World)
 	real.setTime(100)
+	local Relief = env.require(place:GetService("ServerScriptService").Relief)
+	print(`      terrain : {blocks} blocs, {voxels // 1000}k voxels dont {waterVoxels} d'eau`)
+	check(blocks > 80 and voxels < 8e6 and waterVoxels > 200, "la vallée est écrite dans le terrain")
+	local flat, peak = true, 0
+	for i in Config.DealSpots do
+		local p = Config.dealFrame(i).Position
+		flat = flat and math.abs(Relief.height(p.X, p.Z)) < 0.6 and Relief.edge(p.X, p.Z) < 0.88
+	end
+	check(flat, "les rendez-vous sont sur du plat, dans la vallée")
+	for i in Config.Roads do
+		for _, p in Config.roadPath(i, 10) do
+			local bridge = math.abs(p.X - Config.RIVER_X) < 34 and math.abs(p.Z) < 10
+			if not bridge and Relief.height(p.X, p.Z) > 0 or Relief.edge(p.X, p.Z) > 0.9 then
+				flat = false
+			end
+		end
+	end
+	check(flat, "aucune route n'est enterrée ni dans la montagne")
+	for a = 0, 6.2, 0.1 do
+		peak = math.max(peak, Relief.height(math.cos(a) * 790, math.sin(a) * 750))
+	end
+	check(peak > 110, "des sommets enneigés")
+	if out then
+		local grid = {}
+		for x = -836, 836, 8 do
+			local row = {}
+			for z = -796, 796, 8 do
+				table.insert(row, { math.round(Relief.height(x, z) * 10) / 10, Relief.kind(x, z).Name })
+			end
+			table.insert(grid, row)
+		end
+		fs.writeFile(out .. "/relief.json", serde.encode("json", grid))
+	end
 	snap("monde", workspace)
 	real.setTime(Config.DAY_TIME + 120)
 	check(place:GetService("Lighting").Brightness < 1.5, "les lumières s'allument la nuit")

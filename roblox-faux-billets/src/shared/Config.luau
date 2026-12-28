@@ -73,6 +73,56 @@ Config.BuyerSpots = { -- même ordre que Config.Buyers
 Config.AirportSpot = Vector3.new(-90, 0, -34)
 Config.CrossStreets = { -135, -45, 45, 135 }
 
+-- La vallée : une route en boucle autour de tout, et les routes qui la relient à la ville,
+-- au vieux village (ouest, après le pont), au lotissement en cercle (sud) et à la ferme (nord).
+Config.Roads = {
+	{ closed = true, points = {
+		{ 420, 0 }, { 468, -170 }, { 440, -330 }, { 300, -500 }, { 60, -470 }, { -150, -440 }, { -350, -495 }, { -535, -440 }, { -592, -230 },
+		{ -604, 0 }, { -590, 200 }, { -545, 370 }, { -390, 465 }, { -190, 470 }, { 50, 562 }, { 240, 535 }, { 400, 430 }, { 478, 220 },
+	} },
+	{ points = { { 262, 0 }, { 420, 0 } } },
+	{ points = { { -262, 0 }, { -604, 0 } } },
+	{ points = { { 262, 90 }, { 350, 92 }, { 455, 115 } } },
+	{ points = { { 262, -90 }, { 350, -92 }, { 450, -100 } } },
+	{ points = { { -262, 90 }, { -298, 82 }, { -318, 45 }, { -322, 0 } } },
+	{ points = { { -262, -90 }, { -298, -82 }, { -318, -45 }, { -322, 0 } } },
+	{ points = { { -500, -98 }, { -500, 98 } } },
+	{ closed = true, points = { { 122, 420 }, { 104, 464 }, { 60, 482 }, { 16, 464 }, { -2, 420 }, { 16, 376 }, { 60, 358 }, { 104, 376 } } },
+	{ points = { { 16, 464 }, { 104, 376 } } },
+	{ points = { { 122, 420 }, { 200, 424 }, { 300, 470 }, { 340, 482 } } },
+	{ points = { { 250, -492 }, { 246, -440 }, { 262, -390 } } },
+}
+Config.City = Vector3.new(272, 0, 232) -- demi-tailles de la ville
+Config.RIVER_X = -369 -- le pont est là, dans l'axe de l'avenue
+
+-- Points régulièrement espacés le long d'une route courbe
+function Config.roadPath(index: number, step: number): { Vector3 }
+	local road = Config.Roads[index]
+	local pts = road.points
+	local n = #pts
+	local function at(i: number): Vector3
+		local p = pts[if road.closed then (i - 1) % n + 1 else math.clamp(i, 1, n)]
+		return Vector3.new(p[1], 0, p[2])
+	end
+	local path = { at(1) }
+	local last = at(1)
+	for i = 1, if road.closed then n else n - 1 do
+		local a, b, c, d = at(i - 1), at(i), at(i + 1), at(i + 2)
+		for k = 1, 40 do
+			local t = k / 40
+			local p = (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t * t + (b * 3 - a - c * 3 + d) * t * t * t) * 0.5
+			while (p - last).Magnitude >= step do
+				last += (p - last).Unit * step
+				table.insert(path, last)
+			end
+		end
+	end
+	if (at(if road.closed then 1 else n) - last).Magnitude > 1 then
+		table.insert(path, at(if road.closed then 1 else n))
+	end
+	return path
+end
+
 -- Rue transversale la plus courte pour aller de fromX à toX
 function Config.streetBetween(fromX: number, toX: number): number
 	local street, best = 0, math.huge
@@ -97,6 +147,11 @@ Config.DealSpots = { -- look : la rue que le contact regarde
 	{ name = "Bout de l'avenue est", pos = Vector3.new(244, 0, 24), look = 0 },
 	{ name = "Bout de l'avenue ouest", pos = Vector3.new(-244, 0, -24), look = 0 },
 	{ name = "Ruelle du centre", pos = Vector3.new(-28, 0, 36), look = 0 },
+	-- hors de la ville : plus loin, mais mieux payé
+	{ name = "Ponton du lac", pos = Vector3.new(-314, 0, -326), look = -300, far = 1.3 },
+	{ name = "Vieux village", pos = Vector3.new(-478, 0, 58), look = 0, far = 1.35 },
+	{ name = "Lotissement", pos = Vector3.new(74, 0, 436), look = 400, far = 1.35 },
+	{ name = "La ferme", pos = Vector3.new(282, 0, -372), look = -400, far = 1.4 },
 }
 Config.Contacts = {
 	{ name = "Le Renard", icon = "🦊", color = Color3.fromRGB(240, 130, 60) },
@@ -200,6 +255,9 @@ for _, x in ipairs({ -185, -140, -62, 62, 140, 185 }) do
 		table.insert(Config.LootSpots, Vector3.new(x, 0, z))
 	end
 end
+for _, p in ipairs({ { -500, 40 }, { 60, 380 }, { 262, -384 }, { -330, -330 } }) do -- et dans la vallée
+	table.insert(Config.LootSpots, Vector3.new(p[1], 0, p[2]))
+end
 
 -- Peinture des murs de la base (la première garde la couleur d'origine)
 Config.Paints = {
@@ -297,6 +355,7 @@ Config.Buyers = {
 Config.HEAT_MAX = 100
 Config.HEAT_DECAY = 0.2 -- par seconde
 Config.RAID_TIME = 30 -- secondes à tenir si on ne rentre pas à l'entrepôt
+Config.POLICE_FAR = 260 -- hors de la ville, elle part de plus loin
 Config.POLICE_START = 75 -- distance de départ de la voiture
 Config.RAID_FINE = 0.15 -- part de l'argent perdue si attrapé
 Config.POLICE_SPEED = 24

@@ -41,6 +41,7 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - 3 missions en permanence, billets en or (x10), client à l'heure de pointe (x2).
 - Cadeau du jour, gains pendant l'absence (4 h max), tableau des plus riches.
 - La ville a 2 rues résidentielles, une avenue commerçante, des voitures et des passants.
+- Autour : une vallée de 1 400 studs fermée par des montagnes enneigées, avec un lac, une rivière et son pont, un vieux village, un lotissement en cercle, une ferme, des forêts et une route en boucle. Les rendez-vous hors de la ville paient 30 à 40 % de plus.
 - Trop de suspicion fait venir la police : rentre à ta base ou paie 15 % d'amende.
 - À 100 %, change d'identité à l'aéroport : tu recommences avec un bonus permanent.
 

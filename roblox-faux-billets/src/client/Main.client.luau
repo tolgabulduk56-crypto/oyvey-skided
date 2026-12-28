@@ -891,7 +891,29 @@ local beam = make("Beam", targetPart, {
 	Color = ColorSequence.new(GOLD), Transparency = NumberSequence.new(0.25), Enabled = false,
 })
 -- Prochain point à rejoindre en passant par les rues (voir le plan dans Config)
+local cityStep: (Vector3, Vector3) -> Vector3
+local function outside(p: Vector3): boolean
+	return math.abs(p.X) > Config.City.X or math.abs(p.Z) > Config.City.Z
+end
 local function nextStep(from: Vector3, to: Vector3): Vector3
+	if outside(from) then
+		-- traverser la rivière par le pont
+		local river = Config.RIVER_X
+		if (from.X < river) ~= (to.X < river) and math.abs(from.X - river) > 34 then
+			return Vector3.new(river + (if from.X < river then -30 else 30), 2, 0)
+		elseif not outside(to) and math.abs(from.X) > Config.City.X then
+			return Vector3.new(math.sign(from.X) * (Config.City.X - 12), 2, 0)
+		end
+		return to
+	elseif outside(to) then
+		if math.abs(to.X) <= Config.City.X and math.sign(from.Z) == math.sign(to.Z) and math.abs(from.Z) > 78 then
+			return to -- tout droit entre les jardins
+		end
+		return cityStep(from, Vector3.new((if math.abs(to.X) > Config.City.X then math.sign(to.X) else (if from.X < 0 then -1 else 1)) * (Config.City.X + 14), 2, 0))
+	end
+	return cityStep(from, to)
+end
+cityStep = function(from: Vector3, to: Vector3): Vector3
 	local function zone(z: number): number?
 		if math.abs(z) < 52 then
 			return 0
@@ -1537,21 +1559,39 @@ for _, m in ipairs(alive:GetChildren()) do
 end
 alive.ChildAdded:Connect(addWalker)
 
+local ring = Config.roadPath(1, 6)
 local function laneZ(w: Walker, x: number): number
-	if w.route == "avenue" then
-		-- contourne la fontaine par le rond-point
-		local turn = if math.abs(x) < 19 then math.sqrt(361 - x * x) else 0
-		return w.way * math.max(6, turn)
-	elseif w.route == "trottoir" then
-		return w.side * 24
+	-- contourne la fontaine par le rond-point
+	local turn = if math.abs(x) < 19 then math.sqrt(361 - x * x) else 0
+	return w.way * math.max(6, turn)
+end
+-- Où il est, et un point juste devant lui
+local function walkerAt(w: Walker, time: number): (Vector3, Vector3)
+	local d = w.start + time * w.speed
+	if w.route == "boucle" then
+		local n = #ring - 1
+		local function on(at: number): Vector3
+			local k = math.floor(at) % n
+			return ring[k + 1]:Lerp(ring[k + 2], at % 1)
+		end
+		local at = (d / 6 * w.way) % n
+		local here, ahead = on(at), on(at + w.way * 0.8)
+		local side = (ahead - here).Unit:Cross(Vector3.yAxis) * 4
+		return here + side, ahead + side
+	elseif w.route == "avenue" then -- du vieux village à la sortie est
+		local x = (d % 1000 - 500) * w.way - 90
+		return Vector3.new(x, 0, laneZ(w, x)), Vector3.new(x + w.way, 0, laneZ(w, x + w.way))
 	end
-	return (if w.route == "nord" then 90 else -90) + w.way * 4
+	-- les passants font demi-tour au bout du trottoir
+	local lap = d % 1040
+	local way = if lap < 520 then 1 else -1
+	local x = if lap < 520 then lap - 260 else 780 - lap
+	return Vector3.new(x, 0, w.side * 24), Vector3.new(x + way, 0, w.side * 24)
 end
 
 local function updateWalker(w: Walker, time: number)
-	local x = ((w.start + time * w.speed) % 540 - 270) * w.way
-	local z = laneZ(w, x)
-	if (fast and w.extra) or (camera.CFrame.Position - Vector3.new(x, 0, z)).Magnitude > (if fast then 130 else 220) then
+	local here, ahead = walkerAt(w, time)
+	if (fast and w.extra) or (camera.CFrame.Position - here).Magnitude > (if fast then 130 else 260) then
 		if not w.hidden then
 			w.hidden = true
 			place(w.model, CFrame.new(0, -300, 0))
@@ -1559,10 +1599,9 @@ local function updateWalker(w: Walker, time: number)
 		return
 	end
 	w.hidden = false
-	local ahead = Vector3.new(x + w.way, 0, laneZ(w, x + w.way))
 	local walking = w.route == "trottoir"
 	local y = if walking then 4.6 + math.abs(math.sin(time * 7 + w.start)) * 0.25 else 1.75
-	local base = Vector3.new(x, y, z)
+	local base = Vector3.new(here.X, y, here.Z)
 	place(w.model, CFrame.lookAt(base, Vector3.new(ahead.X, y, ahead.Z)))
 end
 

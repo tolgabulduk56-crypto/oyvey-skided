@@ -6,6 +6,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local World = require(script.Parent.World)
+local Relief = require(script.Parent.Relief)
 local Data = require(script.Parent.Data)
 local Codes = require(script.Parent.Codes)
 
@@ -733,6 +734,18 @@ local function caught(s: Session)
 	notice(s, "caught", `Attrapé par la police ! Amende de {Config.money(fine)}`)
 end
 
+local ringRoad = Config.roadPath(1, 20)
+local function farRoad(here: Vector3): Vector3
+	local best, score = ringRoad[1], math.huge
+	for _, p in ipairs(ringRoad) do
+		local off = math.abs((p - here).Magnitude - Config.POLICE_FAR)
+		if off < score then
+			best, score = p, off
+		end
+	end
+	return best
+end
+
 local function startRaid(s: Session)
 	local root = rootOf(s.player)
 	if s.raid or not root then
@@ -749,6 +762,11 @@ local function startRaid(s: Session)
 	s.wantedAt = os.clock()
 	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if onStreet then street elseif here.Z > 0 then 16 else -16)
 	local dir = Vector3.new(side, 0, 0)
+	if math.abs(here.X) > Config.City.X or math.abs(here.Z) > Config.City.Z then
+		-- en pleine vallée : elle arrive de loin, par la route
+		position = farRoad(here)
+		dir = (position - here).Unit
+	end
 	local car = World.policeCar()
 	local start = CFrame.lookAt(position + Vector3.new(0, 2, 0), position + Vector3.new(0, 2, 0) - dir)
 	;(car.PrimaryPart :: BasePart).CFrame = start
@@ -809,7 +827,8 @@ local function stepRaid(s: Session, dt: number)
 		end
 	end
 	if heading then
-		local eye = raid.position + Vector3.new(0, 2, 0)
+		local ground = math.max(0, Relief.height(raid.position.X, raid.position.Z))
+		local eye = raid.position + Vector3.new(0, 2 + ground, 0)
 		raid.car:SetAttribute("But", CFrame.lookAt(eye, eye + heading)) -- chaque client y glisse en douceur
 	end
 	local blink = math.floor(raid.left * 5) % 2 == 0
@@ -884,12 +903,13 @@ local function newOffer(s: Session)
 		contact = contact % #Config.Contacts + 1
 	end
 	local trust = math.random(#Config.Trust)
+	local spot = math.random(#Config.DealSpots)
 	local count = math.max(5, math.floor(Config.capacity(s.levels) * math.random(40, 100) / 100))
 	s.offerId += 1
 	table.insert(s.offers, {
 		id = s.offerId, contact = contact, line = math.random(#Config.OfferLines), trust = trust,
-		spot = math.random(#Config.DealSpots), count = count, haggled = false,
-		price = math.floor(count * Config.billValue(s.levels, s.rebirths) * mult * Config.Trust[trust].bonus),
+		spot = spot, count = count, haggled = false,
+		price = math.floor(count * Config.billValue(s.levels, s.rebirths) * mult * Config.Trust[trust].bonus * (Config.DealSpots[spot].far or 1)),
 		ends = workspace:GetServerTimeNow() + Config.OFFER_TIME,
 	})
 	s.dirty = true
@@ -1705,7 +1725,7 @@ task.spawn(function()
 		local position = Config.LootSpots[math.random(#Config.LootSpots)]
 		local model = World.loot(position)
 		for _, s in pairs(sessions) do
-			notice(s, "parcel", "💼 Une mallette est tombée en ville ! Suis le rayon doré")
+			notice(s, "parcel", "💼 Une mallette est tombée ! Suis le rayon doré")
 		end
 		local limit = os.clock() + Config.LOOT_TIME
 		local winner: Session? = nil

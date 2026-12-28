@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Relief = require(script.Parent.Relief)
 
 local World = {}
 
@@ -1294,15 +1295,136 @@ local function neighbour(root: Instance, cf: CFrame, color: Color3)
 	part(root, Vector3.new(4.6, 0.1, 13), cf * CFrame.new(0, 0.06, -20), rgb(190, 186, 178), M.Concrete)
 end
 
+-- Arbres légers de la forêt : un tronc et une boule, ou un sapin étiré
+local function forestTree(root: Instance, x: number, z: number, r: number)
+	local y = Relief.height(x, z) - 0.5
+	local s = 0.8 + r * 0.7
+	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, r * 6.28, 0)
+	local light = { CanCollide = false, CanQuery = false, CastShadow = false }
+	if r > 0.45 then
+		cylinder(root, 0.6 * s, 4 * s, cf * CFrame.new(0, 2 * s, 0), rgb(92, 66, 48), M.Wood).CastShadow = false
+		for i = 0, 1 do
+			local cone = part(root, Vector3.new(7 - i * 2.2, 11, 7 - i * 2.2) * s, cf * CFrame.new(0, (7.5 + i * 5) * s, 0), rgb(50, 98, 62):Lerp(rgb(84, 128, 70), r * i), M.LeafyGrass, light)
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = cone
+		end
+	else
+		cylinder(root, 0.6 * s, 6 * s, cf * CFrame.new(0, 3 * s, 0), rgb(104, 76, 54), M.Wood).CastShadow = false
+		part(root, Vector3.one * 8.4 * s, cf * CFrame.new(0, 8.6 * s, 0), rgb(78, 132, 62):Lerp(rgb(150, 164, 70), r * 1.6), M.LeafyGrass, light).Shape = Enum.PartType.Ball
+	end
+end
+
+-- Hors de la ville : routes, pont, village, lotissement, ferme, ponton et forêts
+local function buildValley(root: Instance)
+	local asphalt, line = rgb(66, 69, 80), rgb(244, 240, 224)
+	local paint = { CanCollide = false, CanQuery = false, CastShadow = false }
+	local roads = Instance.new("Folder")
+	roads.Name = "Routes"
+	for r in ipairs(Config.Roads) do
+		local path = Config.roadPath(r, 14)
+		for i = 1, #path - 1 do
+			local a, b = path[i], path[i + 1]
+			local mid = CFrame.lookAt((a + b) / 2, b)
+			local long = (b - a).Magnitude
+			-- légers décalages : deux morceaux qui se chevauchent ne scintillent pas
+			part(roads, Vector3.new(16, 1, long + 2.4), mid * CFrame.new(0, -0.46 - (i % 2) * 0.012 - r * 0.003, 0), asphalt, M.Asphalt, { CastShadow = false })
+			if i % 2 == 0 and long > 10 then
+				part(details, Vector3.new(0.6, 0.05, 6), mid * CFrame.new(0, 0.07, 0), line, nil, paint)
+			end
+		end
+	end
+	roads.Parent = root
+
+	-- pont sur la rivière
+	for _, s in ipairs({ -1, 1 }) do
+		part(root, Vector3.new(62, 0.6, 0.8), CFrame.new(Config.RIVER_X, 3, s * 8.6), rgb(226, 222, 214), M.Limestone)
+		part(root, Vector3.new(62, 1.6, 1.2), CFrame.new(Config.RIVER_X, -0.7, s * 8.4), rgb(190, 186, 180), M.Concrete)
+		for i = -5, 5 do
+			part(details, Vector3.new(0.6, 2.8, 0.6), CFrame.new(Config.RIVER_X + i * 6, 1.5, s * 8.6), rgb(226, 222, 214), M.Limestone, DECOR)
+		end
+		for _, x in ipairs({ -12, 12 }) do
+			cylinder(root, 1.6, 12, CFrame.new(Config.RIVER_X + x, -6.6, s * 6), rgb(170, 168, 164), M.Concrete)
+		end
+	end
+
+	-- vieux village
+	for i, spot in ipairs({ { -541, -36 }, { -541, 36 }, { -459, -36 }, { -459, 36 } }) do
+		tower(root, spot[1], spot[2], 38, 26, 17 + i * 2.5, 300 + i * 7, false)
+	end
+	for i, spot in ipairs({ { -542, -80 }, { -542, 80 }, { -458, -80 }, { -458, 80 } }) do
+		neighbour(root, CFrame.lookAt(Vector3.new(spot[1], 0, spot[2]), Vector3.new(-500, 0, spot[2])), Color3.fromHSV(noise(i * 11), 0.35, 0.92))
+	end
+	for _, z in ipairs({ -60, 60 }) do
+		lampPost(root, -500 + z / 6, z, 0)
+	end
+	-- lotissement en cercle
+	local center = Vector3.new(60, 0, 420)
+	for i = 1, 11 do
+		local a = math.rad(i * 30)
+		neighbour(root, CFrame.lookAt(center + Vector3.new(math.cos(a), 0, math.sin(a)) * 97, center), Color3.fromHSV(noise(i * 13), 0.32, 0.95))
+		if i % 3 == 1 then
+			local b = a + math.rad(15)
+			lampPost(root, center.X + math.cos(b) * 74, center.Z + math.sin(b) * 74, 0)
+		end
+	end
+	for i = 1, 5 do
+		local a = i * 1.26 + 0.2
+		local p = center + Vector3.new(math.cos(a), 0, math.sin(a)) * 36
+		if math.abs((p.X - 60) + (p.Z - 420)) > 20 then
+			tree(root, p.X, p.Z, 0.9)
+		end
+	end
+	-- ferme : grange, silo, bottes de foin et clôture des champs
+	neighbour(root, CFrame.lookAt(Vector3.new(312, 0, -395), Vector3.new(262, 0, -395)), rgb(176, 62, 52))
+	cylinder(root, 6, 26, CFrame.new(318, 13, -422), rgb(206, 210, 216), M.Metal)
+	part(root, Vector3.new(12, 12, 12), CFrame.new(318, 26, -422), rgb(150, 156, 166), M.Metal, { Shape = Enum.PartType.Ball })
+	for i = 0, 4 do
+		cylinder(root, 2, 3, CFrame.new(292 + i * 4.4, 2, -352 + (i % 2) * 3), rgb(222, 190, 96), M.Fabric, true)
+	end
+	for _, z in ipairs({ -452, -338 }) do
+		part(root, Vector3.new(124, 0.4, 0.4), CFrame.new(192, 2, z), WOOD, M.Wood)
+		for x = 132, 252, 12 do
+			part(details, Vector3.new(0.6, 3, 0.6), CFrame.new(x, 1.2, z), WOOD, M.Wood, DECOR)
+		end
+	end
+	-- ponton et barque
+	part(root, Vector3.new(44, 0.6, 7), CFrame.new(-350, 0.1, -330), WOOD, M.WoodPlanks)
+	for x = -368, -344, 8 do
+		for _, z in ipairs({ -333, -327 }) do
+			cylinder(root, 0.4, 10, CFrame.new(x, -3.4, z), rgb(104, 72, 48), M.Wood)
+		end
+	end
+	part(root, Vector3.new(9, 1.6, 4), CFrame.new(-366, -1.9, -320), rgb(190, 70, 56), M.Wood)
+	part(root, Vector3.new(7.6, 0.3, 3), CFrame.new(-366, -1, -320), rgb(230, 206, 160), M.WoodPlanks)
+	wedge(root, Vector3.new(4, 1.6, 3), CFrame.new(-372, -1.9, -320) * CFrame.Angles(0, math.rad(90), 0), rgb(190, 70, 56), M.Wood)
+
+	-- forêts, en bosquets ; un arbre sur deux disparaît en mode rapide
+	local count = 0
+	for i = 1, 6000 do
+		if count >= 420 then
+			break
+		end
+		local x, z = noise(i * 1.7) * 1300 - 650, noise(i * 2.3 + 5) * 1220 - 610
+		if math.noise(x / 110, z / 110, 30.5) > 0.14 and Relief.edge(x, z) < 0.95 and Relief.free(x, z) then
+			count += 1
+			forestTree(if count % 2 == 0 then details else root, x, z, noise(i * 3.1))
+		end
+	end
+	-- bout du monde, sur les pentes
+	for _, w in ipairs({ { 715, 0, 1, 1360 }, { -715, 0, 1, 1360 }, { 0, 675, 1432, 1 }, { 0, -675, 1432, 1 } }) do
+		part(root, Vector3.new(w[3], 500, w[4]), CFrame.new(w[1], 200, w[2]), DARK, nil, { Transparency = 1, CanQuery = false, CastShadow = false })
+	end
+end
+
 local function buildCity(root: Instance)
 	local asphalt, line = rgb(66, 69, 80), rgb(244, 240, 224)
 	local paint = { CanCollide = false, CanQuery = false, CastShadow = false }
 	-- sols superposés, chacun un peu plus haut que le précédent
-	part(root, Vector3.new(700, 4, 620), CFrame.new(0, -2.1, 0), rgb(112, 168, 92), M.Grass, { Name = "Ground" })
+	part(root, Vector3.new(562, 4, 462), CFrame.new(0, -2.1, 0), rgb(104, 152, 74), M.Grass, { Name = "Ground" })
 	part(root, Vector3.new(560, 0.5, 208), CFrame.new(0, -0.25, 0), rgb(186, 184, 182), M.Pavement)
 	for _, s in ipairs({ -1, 1 }) do
-		part(root, Vector3.new(560, 0.5, 126), CFrame.new(0, -0.26, s * 167), rgb(124, 182, 98), M.Grass)
-		part(root, Vector3.new(560, 0.5, 40), CFrame.new(0, -0.25, s * 250), rgb(186, 184, 182), M.Pavement)
+		part(root, Vector3.new(560, 0.5, 126), CFrame.new(0, -0.26, s * 167), rgb(104, 152, 74), M.Grass)
 	end
 	for _, r in ipairs({ { 0, 24 }, { 90, 20 }, { -90, 20 } }) do
 		part(root, Vector3.new(540, 0.4, r[2]), CFrame.new(0, -0.15, r[1]), asphalt, M.Asphalt)
@@ -1388,32 +1510,19 @@ local function buildCity(root: Instance)
 			seed += 1
 			tower(root, x, s * 42, 32, 34, 40 + noise(seed + 20) * 50, seed, true)
 		end
-		-- panorama : derrière les bases
-		for i = -5, 5 do
-			seed += 1
-			tower(root, i * 44, s * (250 + noise(seed) * 8), 34, 28, 55 + noise(seed + 20) * 85, seed, false)
-		end
-		-- panorama : au bout de l'avenue
-		for i = -5, 5 do
-			seed += 1
-			tower(root, s * (290 + noise(seed) * 8), i * 44, 28, 36, 60 + noise(seed + 20) * 90, seed, false)
-		end
-	end
-	-- limites invisibles
-	for _, w in ipairs({ { 274, 0, 1, 480 }, { -274, 0, 1, 480 }, { 0, 234, 550, 1 }, { 0, -234, 550, 1 } }) do
-		part(root, Vector3.new(w[3], 120, w[4]), CFrame.new(w[1], 60, w[2]), DARK, nil, { Transparency = 1, CanQuery = false })
 	end
 
 	-- circulation et passants : déplacés par chaque client (voir Main.client)
 	local alive = Instance.new("Folder")
 	alive.Name = "Vivant"
-	for i = 1, 10 do
-		local c = car(alive, CFrame.new(-260 + i * 50, 0, 6), Color3.fromHSV(noise(i * 7), 0.65, 0.9), i % 3)
+	for i = 1, 13 do
+		local c = car(alive, CFrame.new(-260 + i * 40, 0, 6), Color3.fromHSV(noise(i * 7), 0.65, 0.9), i % 3)
 		rig(c, c.PrimaryPart :: Part)
-		c:SetAttribute("Route", if i <= 6 then "avenue" elseif i <= 8 then "nord" else "sud")
+		-- l'avenue de bout en bout, ou la grande boucle de la vallée
+		c:SetAttribute("Route", if i <= 8 then "avenue" else "boucle")
 		c:SetAttribute("Sens", if i % 2 == 0 then 1 else -1)
-		c:SetAttribute("Depart", i * 87)
-		c:SetAttribute("Vitesse", 20 + noise(i) * 8)
+		c:SetAttribute("Depart", if i <= 8 then i * 127 else i * 760)
+		c:SetAttribute("Vitesse", if i <= 8 then 20 + noise(i) * 8 else 32 + noise(i) * 8)
 	end
 	for i = 1, 10 do
 		local m = Instance.new("Model")
@@ -1538,7 +1647,7 @@ function World.build()
 	Lighting.EnvironmentSpecularScale = 1
 	Lighting.GeographicLatitude = 32 -- soleil de biais : de longues ombres dans les rues
 	World.setTime(0)
-	effect("Atmosphere", { Density = 0.3, Offset = 0.15, Color = rgb(204, 214, 232), Decay = rgb(255, 196, 140), Glare = 0.25, Haze = 1.4 })
+	effect("Atmosphere", { Density = 0.24, Offset = 0.1, Color = rgb(204, 214, 232), Decay = rgb(255, 196, 140), Glare = 0.25, Haze = 1 })
 	effect("BloomEffect", { Intensity = 0.45, Size = 24, Threshold = 1.3 })
 	effect("SunRaysEffect", { Intensity = 0.07, Spread = 0.8 })
 	grade.Contrast = 0.08
@@ -1551,11 +1660,13 @@ function World.build()
 		clouds.Density = 0.55
 		clouds.Color = rgb(255, 250, 244)
 		clouds.Parent = terrain
+		task.spawn(Relief.build, terrain) -- par morceaux, pendant que les joueurs arrivent
 	end
 
 	local root = Instance.new("Folder")
 	root.Name = "Carte"
 	buildCity(root)
+	buildValley(root)
 
 	-- fontaine et pièce géante au centre
 	cylinder(root, 12, 1.6, CFrame.new(0, 0.8, 0), rgb(214, 210, 204), M.Marble)
