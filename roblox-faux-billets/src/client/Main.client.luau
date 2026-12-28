@@ -257,7 +257,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, found: { number }, race: { gate: number, at: number }?, raceBest: number, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -870,6 +870,7 @@ do
 		for i, spot in ipairs(Config.BuyerSpots) do
 			mapIcon("💰", 17).Position = onMap(spot.X, spot.Z)
 		end
+		mapIcon("🏁", 20).Position = onMap(Config.raceGates()[1].X, Config.raceGates()[1].Z)
 		mapIcon("✈️", 17).Position = onMap(Config.AirportSpot.X, Config.AirportSpot.Z)
 		for _, pin in ipairs({ { "base", "🏠", 26 }, { "rdv", "📱", 26 }, { "mallette", "💼", 26 }, { "police", "🚓", 24 }, { "repere", "🚩", 26 }, { "moi", "🔵", 20 } }) do
 			mapPins[pin[1] :: string] = mapIcon(pin[2] :: string, pin[3] :: number)
@@ -1163,6 +1164,86 @@ cityStep = function(from: Vector3, to: Vector3): Vector3
 	return Vector3.new(street, 2, if math.abs(from.X - street) > 6 then near else far)
 end
 
+-- Météo et course, affichées par chaque joueur
+local extras = {} :: { [string]: any }
+do
+	local Lighting = game:GetService("Lighting")
+	local sky = make("Part", workspace, {
+		Name = "Ciel", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Transparency = 1, Size = Vector3.new(90, 1, 90),
+	})
+	local function emitter(props: { [string]: any }): ParticleEmitter
+		props.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		props.EmissionDirection = Enum.NormalId.Bottom
+		props.Enabled = false
+		return make("ParticleEmitter", sky, props)
+	end
+	local rain = emitter({
+		Rate = 420, Lifetime = NumberRange.new(0.7), Speed = NumberRange.new(75, 90), Size = NumberSequence.new(0.5), Squash = NumberSequence.new(3),
+		Orientation = Enum.ParticleOrientation.VelocityParallel, Color = ColorSequence.new(rgb(190, 214, 240)), Transparency = NumberSequence.new(0.45), LightEmission = 0.1,
+	})
+	local snow = emitter({
+		Rate = 160, Lifetime = NumberRange.new(5), Speed = NumberRange.new(7, 11), Size = NumberSequence.new(0.35), SpreadAngle = Vector2.new(25, 25),
+		Color = ColorSequence.new(rgb(255, 255, 255)), Transparency = NumberSequence.new(0.1), LightEmission = 0.4,
+	})
+	local grey = make("ColorCorrectionEffect", Lighting, { Name = "Pluie", TintColor = rgb(255, 255, 255) })
+	local wet: boolean? = nil
+	extras.wet = false
+	-- dix fois par seconde ; sheltered : le joueur est sous son toit
+	function extras.update(sheltered: boolean, light: boolean)
+		local eye = camera.CFrame.Position
+		local now = Config.raining(workspace:GetServerTimeNow())
+		if now ~= wet then
+			wet = now
+			extras.wet = now
+			tween(grey, 4, { TintColor = if now then rgb(206, 216, 232) else rgb(255, 255, 255), Saturation = if now then -0.18 else 0 })
+			local terrain = workspace:FindFirstChildOfClass("Terrain")
+			local clouds = terrain and terrain:FindFirstChildOfClass("Clouds")
+			if clouds then
+				tween(clouds, 6, { Cover = if now then 0.92 else 0.55, Color = if now then rgb(168, 176, 190) else rgb(255, 250, 244) })
+			end
+		end
+		local high = eye.Y > 70 or math.max(math.abs(eye.X) / 700, math.abs(eye.Z) / 660) > 0.86 -- près des sommets, il neige
+		rain.Enabled = now and not high and not sheltered
+		snow.Enabled = high and not sheltered
+		rain.Rate, snow.Rate = if light then 140 else 420, if light then 60 else 160
+	end
+	function extras.follow()
+		if rain.Enabled or snow.Enabled then
+			sky.CFrame = CFrame.new(camera.CFrame.Position + camera.CFrame.LookVector * 22 + Vector3.new(0, 34, 0))
+		end
+	end
+
+	-- porte de la prochaine étape
+	local portal = make("Model", nil, { Name = "Porte" })
+	local pieces = {}
+	for i, piece in ipairs({ { -13, 7, 1.4, 14 }, { 13, 7, 1.4, 14 }, { 0, 14.6, 27.4, 1.4 } }) do
+		pieces[i] = { offset = CFrame.new(piece[1], piece[2], 0), part = make("Part", portal, {
+			Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Color = GREEN, Size = Vector3.new(piece[3], piece[4], 1.4),
+		}) }
+	end
+	local shown = 0
+	function extras.gate(): Vector3?
+		local s = state :: any
+		local race = s and s.race
+		local folder = race and workspace:FindFirstChild("Carte") and workspace.Carte:FindFirstChild("Course")
+		local spot = folder and folder:FindFirstChild("Etape" .. ((race.gate - 1) % Config.RACE_GATES + 1))
+		if not spot then
+			shown = 0
+			portal.Parent = nil
+			return nil
+		end
+		if shown ~= race.gate then
+			shown = race.gate
+			for _, piece in ipairs(pieces) do
+				piece.part.CFrame = spot.CFrame * piece.offset
+				piece.part.Color = if race.gate > Config.RACE_GATES then GOLD else GREEN
+			end
+			portal.Parent = workspace
+		end
+		return spot.CFrame.Position + Vector3.new(0, 2, 0)
+	end
+end
+
 local goalPosition: Vector3? = nil
 local goalColor = GOLD
 local function pointTo(position: Vector3?, color: Color3)
@@ -1185,8 +1266,12 @@ local function updateArrow()
 			position, color = worldMap.marker + Vector3.new(0, 2, 0), WHITE
 		end
 	end
+	local gate = extras.gate()
+	if gate then
+		position, color = gate, GREEN
+	end
 	if position and attachment then
-		targetPart.CFrame = CFrame.new(nextStep(hrp.CFrame.Position, position))
+		targetPart.CFrame = CFrame.new(if gate then gate else nextStep(hrp.CFrame.Position, position))
 		beam.Attachment0 = attachment
 		if color ~= beamColor then
 			beamColor = color
@@ -1380,7 +1465,7 @@ local function render(s: State)
 
 	local heat = math.floor(s.heat)
 	local stars = string.rep("★", s.wanted)
-	heatText.Text = if s.wanted > 0 then `{if s.night then "🌙 " else ""}Suspicion {heat} %  {stars}` elseif s.night then `🌙 Suspicion {heat} %` else `Suspicion {heat} %`
+	heatText.Text = `{if s.night then "🌙 " else ""}{if extras.wet then "🌧️ " else ""}Suspicion {heat} %{if s.wanted > 0 then "  " .. stars else ""}`
 	tween(heatFill, 0.3, { Size = UDim2.fromScale(s.heat / 100, 1) })
 	heatFill.BackgroundColor3 = if heat >= 70 then RED elseif heat >= 40 then rgb(240, 160, 60) else rgb(46, 132, 88)
 
@@ -1924,6 +2009,9 @@ local function updateRoof(belt: Belt)
 	local eye = belt.cf:PointToObjectSpace(camera.CFrame.Position)
 	local inside = math.abs(here.X) < info.half + 1 and here.Z > -26 and here.Z < info.back + 1
 	local value = if inside and eye.Y > info.height - 1 then 1 else 0
+	if inside then
+		extras.insideAt = os.clock()
+	end
 	for _, d in ipairs(roof:GetChildren()) do
 		(d :: BasePart).LocalTransparencyModifier = value
 	end
@@ -1969,6 +2057,12 @@ end)
 
 local function updateTexts()
 	worldMap.update()
+	local running = state and (state :: any).race
+	if running then
+		local time = workspace:GetServerTimeNow() - running.at
+		goalText.Text = `🏁 {string.format("%d:%02d", time // 60, time % 60)}   Porte {running.gate - 1}/{Config.RACE_GATES}`
+	end
+	extras.update(extras.insideAt ~= nil and os.clock() - extras.insideAt < 0.5, fast)
 	-- le téléphone prend la droite de l'écran : le reste se décale
 	local shift = if phone.Visible and phone.Position.X.Scale == 1 then -150 else 0
 	if dock.Position.X.Offset ~= shift then
@@ -2038,6 +2132,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 	end
+	extras.follow()
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
 	updateArrow()
 	local time = workspace:GetServerTimeNow() % 100000

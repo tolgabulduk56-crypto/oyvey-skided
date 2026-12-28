@@ -427,6 +427,10 @@ local function snap(name, what)
 end
 
 -- Scénario -------------------------------------------------------------------
+local realRaining = Config.raining
+Config.raining = function() -- temps sec pour les tests de police, la pluie a le sien
+	return false
+end
 me = join(1)
 Players.LocalPlayer = me
 run(2)
@@ -1106,6 +1110,50 @@ local rider = me.Character
 check(state().riding and rider.Humanoid.WalkSpeed == Config.Rides[1].speed and rider:FindFirstChild("Vehicule") ~= nil, "la trottinette accélère")
 press("rouler")
 check(not state().riding and rider.Humanoid.WalkSpeed == Config.WALK_SPEED and not rider:FindFirstChild("Vehicule"), "on descend de la trottinette")
+do -- course autour de la vallée
+	local start = workspace.Carte.Course
+	local gates, length = Config.raceGates()
+	go(me, gates[1])
+	signal(start:FindFirstChildWhichIsA("ProximityPrompt", true), "Triggered"):Fire(me)
+	run(0.3)
+	check(state().race and state().riding, "la course démarre")
+	client(0.2)
+	assert(workspace:FindFirstChild("Porte"), "porte visible")
+	local cash = state().cash
+	for i = 2, #gates + 1 do
+		local a, b = gates[i - 1], gates[(i - 1) % #gates + 1]
+		for k = 1, 4 do
+			go(me, a:Lerp(b, k / 4))
+			run(length / #gates / 50 / 4)
+		end
+	end
+	check(not state().race and state().raceBest > 0, "la course se termine")
+	check(state().cash >= cash + Config.cargo(state().levels, state().rebirths), "médaille payée")
+	go(me, gates[1])
+	signal(start:FindFirstChildWhichIsA("ProximityPrompt", true), "Triggered"):Fire(me)
+	run(0.3)
+	press("rouler")
+	run(0.3)
+	check(not state().race, "descendre annule la course")
+	local wet = 0
+	for i = 1, 100 do
+		wet += if realRaining(i * Config.WEATHER_TIME) then 1 else 0
+	end
+	check(wet == 28, "il pleut 28 % du temps")
+	Config.raining = function()
+		return true
+	end
+	client(0.2)
+	local drops = 0
+	for _, e in workspace.Ciel:GetChildren() do
+		drops += if e.Enabled then 1 else 0
+	end
+	check(drops == 1, "pluie ou neige visible")
+	Config.raining = function()
+		return false
+	end
+	print(string.format("      tour de la vallée : %d studs", length))
+end
 do -- lingots cachés
 	local value = Config.billValue(state().levels, state().rebirths)
 	for i, p in Config.Ingots do

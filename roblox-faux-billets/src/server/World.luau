@@ -1600,6 +1600,7 @@ local function effect(class: string, props: Props)
 end
 
 -- Lingots cachés : chaque client efface ceux qu'il a déjà trouvés
+World.race = nil :: ProximityPrompt?
 World.ingots = {} :: { Vector3 }
 local function buildIngots(root: Instance)
 	local folder = Instance.new("Folder")
@@ -1619,6 +1620,31 @@ local function buildIngots(root: Instance)
 		World.ingots[i] = Vector3.new(p[1], y, p[2])
 	end
 	folder.Parent = root
+end
+
+-- Course : arche de départ et étapes (invisibles, chaque client affiche la sienne)
+local function buildRace(root: Instance): ProximityPrompt
+	local folder = Instance.new("Folder")
+	folder.Name = "Course"
+	local gates = Config.raceGates()
+	for i, g in ipairs(gates) do
+		local n = gates[i % #gates + 1]
+		local y = math.max(Relief.height(g.X, g.Z), 0)
+		part(folder, Vector3.new(1, 1, 1), CFrame.lookAt(Vector3.new(g.X, y, g.Z), Vector3.new(n.X, y, n.Z)), rgb(255, 255, 255), nil, { Name = "Etape" .. i, Transparency = 1, CanCollide = false, CanQuery = false })
+	end
+	local cf = (folder:FindFirstChild("Etape1") :: Part).CFrame
+	for _, x in ipairs({ -15, 15 }) do
+		part(folder, Vector3.new(1.6, 17, 1.6), cf * CFrame.new(x, 7.5, 0), rgb(232, 60, 60), M.Metal)
+	end
+	sign(part(folder, Vector3.new(31.6, 4, 1), cf * CFrame.new(0, 16, 0), rgb(24, 26, 34)), "🏁 GRAND TOUR DE LA VALLÉE", rgb(255, 255, 255), Enum.NormalId.Back)
+	for i = 0, 15 do
+		part(folder, Vector3.new(1.9, 1, 1.1), cf * CFrame.new(-14.25 + i * 1.9, 13.5, 0), if i % 2 == 0 then rgb(245, 245, 245) else rgb(30, 30, 34))
+	end
+	local panel = part(folder, Vector3.new(5, 4, 0.6), cf * CFrame.new(-20, 4, 0), rgb(255, 206, 70), M.Metal)
+	part(folder, Vector3.new(0.6, 3, 0.6), cf * CFrame.new(-20, 1, 0), rgb(60, 64, 76), M.Metal)
+	sign(panel, "🏁\nDÉPART", rgb(30, 30, 40), Enum.NormalId.Back)
+	folder.Parent = root
+	return prompt(panel, "Démarrer la course", "Grand tour", 0, 26)
 end
 
 -- Mallette perdue, visible de loin
@@ -1729,6 +1755,7 @@ function World.build()
 	buildCity(root)
 	buildValley(root)
 	buildIngots(root)
+	World.race = buildRace(root)
 
 	-- fontaine et pièce géante au centre
 	cylinder(root, 12, 1.6, CFrame.new(0, 0.8, 0), rgb(214, 210, 204), M.Marble)

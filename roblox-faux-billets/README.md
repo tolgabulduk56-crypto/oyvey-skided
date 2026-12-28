@@ -25,7 +25,11 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Dès l'entrepôt : imprimeurs, magasinier et guetteurs, payés chaque minute (sinon grève).
 - Graphismes : ombres, ciel, reflets, vitres et réverbères allumés la nuit. Bouton « beaux / rapides » sur l'ordinateur ; le jeu s'allège tout seul sous 28 images par seconde.
 - L'ordinateur de ta base (touche C) sert à tout acheter, voir ton billet, tes missions et tes cadeaux.
-- Trottinette (400 $) : touche V ou bouton pour rouler, sauf pendant une descente.
+- Véhicules : trottinette (400 $), moto (maison), voiture de sport (entrepôt). Touche V ou bouton pour rouler, sauf pendant une descente.
+- Carte (touche M) : clients, base, contrat, police. Touche la carte pour poser un repère que la flèche suit.
+- 12 lingots cachés dans la vallée : chacun donne +2 % de valeur pour toujours.
+- Course « Grand tour » (arche à l'est de la ville) : médailles or, argent et bronze, récompense toutes les 5 minutes.
+- Météo : sous la pluie, la suspicion monte 20 % moins vite ; il neige près des montagnes.
 - La nuit, les ventes attirent 30 % de suspicion en moins.
 - Cinq cadeaux par jour selon ton temps de jeu, et des succès à réclamer sur l'ordinateur.
 - Chaque changement d'identité donne un point de talent, gardé pour toujours.

@@ -131,6 +131,31 @@ function Config.roadPath(index: number, step: number): { Vector3 }
 	return path
 end
 
+-- Course sur la route qui fait le tour de la vallée
+Config.RACE_GATES = 12
+Config.RACE_COOLDOWN = 300 -- secondes entre deux récompenses
+function Config.raceGates(): ({ Vector3 }, number)
+	local path = Config.roadPath(1, 20)
+	local gates = {}
+	for i = 1, Config.RACE_GATES do
+		gates[i] = path[(math.floor((i - 1) * #path / Config.RACE_GATES) + 10) % #path + 1] -- départ loin des carrefours
+	end
+	return gates, #path * 20
+end
+-- vitesse moyenne demandée et récompense, en sacs pleins
+Config.Medals = {
+	{ name = "Or", icon = "🥇", speed = 56, reward = 2 },
+	{ name = "Argent", icon = "🥈", speed = 41, reward = 1 },
+	{ name = "Bronze", icon = "🥉", speed = 25, reward = 0.5 },
+}
+
+-- Météo, la même pour tous : elle ne dépend que de l'heure du serveur
+Config.WEATHER_TIME = 240
+Config.RAIN_HEAT = 0.8 -- sous la pluie, on se fait moins remarquer
+function Config.raining(now: number): boolean
+	return (now // Config.WEATHER_TIME * 37 + 50) % 100 < 28
+end
+
 -- Rue transversale la plus courte pour aller de fromX à toX
 function Config.streetBetween(fromX: number, toX: number): number
 	local street, best = 0, math.huge

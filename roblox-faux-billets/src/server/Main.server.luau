@@ -40,7 +40,7 @@ type Session = {
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
 	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, fixer: { time: number, wait: number, ready: number, model: Model? }?, wear: number, breakAt: number,
 	paint: number, paintAt: number,
-	play: number, playDay: number, gifts: number, riding: Model?, found: { number },
+	play: number, playDay: number, gifts: number, riding: Model?, found: { number }, race: { gate: number, at: number }?, raceAt: number, raceBest: number,
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
@@ -65,6 +65,11 @@ local function rootOf(player: Player): BasePart?
 	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
+-- la nuit et la pluie attirent moins l'attention
+local function discretion(): number
+	return (if night then Config.NIGHT_HEAT else 1) * (if Config.raining(workspace:GetServerTimeNow()) then Config.RAIN_HEAT else 1)
+end
+
 local function near(player: Player, position: Vector3, distance: number): boolean
 	local root = rootOf(player)
 	return root ~= nil and (root.CFrame.Position - position).Magnitude <= distance
@@ -83,7 +88,7 @@ local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
 		tired = s.tired, wanted = s.wanted, broken = s.broken, fixAt = if s.broken and s.fixer then s.fixer.ready else nil,
-		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found,
+		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil, found = s.found, race = s.race, raceBest = s.raceBest,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
@@ -116,7 +121,7 @@ local function save(s: Session): boolean
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
 		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
-		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found),
+		play = s.play, playDay = s.playDay, gifts = s.gifts, found = table.clone(s.found), raceBest = s.raceBest,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
@@ -873,7 +878,7 @@ local function sell(s: Session, index: number)
 	local gain = math.floor(units * Config.billValue(s.levels, s.rebirths) * mult)
 	s.bag, s.gold = 0, 0
 	earn(s, gain)
-	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count, s.wanted) * (if night then Config.NIGHT_HEAT else 1))
+	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count, s.wanted) * discretion())
 	s.tutorial = math.max(s.tutorial, 2)
 	s.dirty = true
 	notice(s, "sell", `+{Config.money(gain)}`, count)
@@ -1017,7 +1022,7 @@ local function deliver(s: Session, spot: number)
 	s.gold = math.min(s.gold, s.bag) -- on garde les billets en or tant qu'il reste de la place
 	earn(s, deal.price)
 	-- un contrat inquiète la police mais ne déclenche pas la descente à lui seul
-	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels) * (if night then Config.NIGHT_HEAT else 1))
+	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels) * discretion())
 	notice(s, "sell", `+{Config.money(deal.price)}`, deal.count)
 	progress(s, "contrat", 1)
 	progress(s, "vendre", deal.count)
@@ -1054,6 +1059,7 @@ local function rebirth(s: Session)
 		s.missions[i] = Config.newMission(kind, s.levels, s.rebirths)
 	end
 	setRiding(s, false)
+	s.race = nil
 	applyLevels(s)
 	applyPasses(s)
 	s.cash = Config.StartCash[s.levels.talDepart + 1]
@@ -1174,8 +1180,74 @@ local function stepIngots(s: Session)
 	end
 end
 
+-- Course : passer les étapes dans l'ordre et revenir au départ
+local gates, raceLength = Config.raceGates()
+local function startRace(s: Session)
+	if s.raid then
+		notice(s, "error", "Pas de course pendant une descente !")
+	elseif s.levels.trottinette == 0 then
+		notice(s, "error", "Il te faut un véhicule pour courir")
+	else
+		if not s.riding then
+			setRiding(s, true)
+		end
+		s.race = { gate = 2, at = workspace:GetServerTimeNow() }
+		s.dirty = true
+		notice(s, "rush", "🏁 Partez ! Suis les portes jusqu'au retour")
+	end
+end
+local function stepRace(s: Session)
+	local race = s.race
+	if not race then
+		return
+	end
+	local time = workspace:GetServerTimeNow() - race.at
+	if s.raid or not s.riding or time > raceLength / 20 then
+		s.race = nil
+		s.dirty = true
+		notice(s, "error", if s.raid then "Course annulée : la police arrive !" elseif s.riding then "Course terminée : trop lent" else "Course annulée : tu es descendu du véhicule")
+		return
+	end
+	local root = rootOf(s.player)
+	local goal = gates[(race.gate - 1) % #gates + 1]
+	if not root or ((root.CFrame.Position - goal) * Vector3.new(1, 0, 1)).Magnitude > 26 then
+		return
+	end
+	s.dirty = true
+	if race.gate <= #gates then
+		race.gate += 1
+		notice(s, "spark", "etape")
+		return
+	end
+	s.race = nil
+	local speed = raceLength / time
+	if speed > Config.Rides[#Config.Rides].speed * 1.25 then
+		return -- plus vite que la meilleure voiture : téléportation
+	end
+	local clock = string.format("%d:%02d", time // 60, time % 60)
+	local record = s.raceBest == 0 or time < s.raceBest
+	if record then
+		s.raceBest = time
+	end
+	for _, medal in ipairs(Config.Medals) do
+		if speed >= medal.speed then
+			if os.clock() < s.raceAt then
+				notice(s, "mission", `{medal.icon} {medal.name} en {clock} ! Prochaine récompense dans {math.ceil((s.raceAt - os.clock()) / 60)} min`)
+			else
+				s.raceAt = os.clock() + Config.RACE_COOLDOWN
+				local reward = math.floor(medal.reward * Config.cargo(s.levels, s.rebirths))
+				earn(s, reward)
+				notice(s, "mission", `{medal.icon} {medal.name} en {clock}{if record then ", record" else ""} ! +{Config.money(reward)}`)
+			end
+			return
+		end
+	end
+	notice(s, "mission", `🏁 Arrivé en {clock}. Trop lent pour une médaille`)
+end
+
 local function step(s: Session, dt: number)
 	stepIngots(s)
+	stepRace(s)
 	stepTrouble(s)
 	stepFixer(s, dt)
 	stepGifts(s, dt)
@@ -1497,7 +1569,7 @@ local function onPlayer(player: Player)
 		broken = false, wear = 0, breakAt = math.random(Config.BREAK_MIN, Config.BREAK_MAX),
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
 		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
-		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = loadFound(d.found),
+		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil, found = loadFound(d.found), race = nil, raceAt = 0, raceBest = number(d.raceBest, 1e5),
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
@@ -1605,6 +1677,12 @@ for i, buyer in ipairs(buyers) do
 		end
 	end)
 end
+assert(World.race).Triggered:Connect(function(player)
+	local s = sessions[player]
+	if s and near(player, gates[1], 45) then
+		startRace(s)
+	end
+end)
 airport.prompt.Triggered:Connect(function(player)
 	local s = sessions[player]
 	if s then
