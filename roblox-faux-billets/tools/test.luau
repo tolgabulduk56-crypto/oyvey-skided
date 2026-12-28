@@ -731,9 +731,14 @@ check(gotRaid, "trop vendre fait venir la police")
 if gotRaid then
 	client(1)
 	snap("hud_police", gui)
+	seen.caught = nil
 	local cash = state().cash
-	run(8)
-	check(state().raid == nil and state().cash < cash + 1 and toClient.Notice[1] == "caught", "immobile : attrapé, amende")
+	while state().raid do
+		run(0.1)
+	end
+	-- 15 % d'amende, moins ce que le livreur a gagné pendant ces quelques secondes
+	print(`      argent avant {Config.money(cash)}, après {Config.money(state().cash)}`)
+	check(seen.caught ~= nil and state().cash < cash and state().bag <= 1, "immobile : attrapé, amende")
 	assert(force())
 	-- fuite à pied par les rues, depuis la banque jusqu'à ma base, de l'autre côté de l'avenue
 	local home = plotOf(me):GetAttribute("CF").Position
