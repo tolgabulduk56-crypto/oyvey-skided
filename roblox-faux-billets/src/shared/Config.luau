@@ -11,42 +11,42 @@ Config.VALUE_GROWTH = 1.45 -- chaque amélioration de qualité multiplie la vale
 -- names[1] est le matériel de départ (niveau 0).
 Config.Lines = {
 	{
-		id = "presse", title = "Presse", icon = "🖨️", quality = true, base = 60, growth = 30,
+		id = "presse", title = "Presse", icon = "🖨️", quality = true, base = 60, growth = 38,
 		color = Color3.fromRGB(74, 144, 226),
 		names = { "Feutres d'écolier", "Vieille imprimante", "Imprimante laser", "Presse à rouleaux", "Presse industrielle", "Presse quantique" },
 	},
 	{
-		id = "papier", title = "Papier", icon = "📄", quality = true, base = 40, growth = 30,
+		id = "papier", title = "Papier", icon = "📄", quality = true, base = 40, growth = 38,
 		color = Color3.fromRGB(240, 196, 92),
 		names = { "Feuille de cahier", "Papier blanc", "Papier épais", "Papier texturé", "Papier de luxe", "Papier légendaire" },
 	},
 	{
-		id = "encre", title = "Encre", icon = "🎨", quality = true, base = 90, growth = 30,
+		id = "encre", title = "Encre", icon = "🎨", quality = true, base = 90, growth = 38,
 		color = Color3.fromRGB(226, 84, 122),
 		names = { "Jus de betterave", "Encre à stylo", "Encre couleur", "Encre brillante", "Encre changeante", "Encre arc-en-ciel" },
 	},
 	{
-		id = "gravure", title = "Gravure", icon = "✒️", quality = true, base = 160, growth = 30,
+		id = "gravure", title = "Gravure", icon = "✒️", quality = true, base = 160, growth = 38,
 		color = Color3.fromRGB(150, 110, 230),
 		names = { "Dessin à main levée", "Pochoir en carton", "Tampon en bois", "Plaque de cuivre", "Plaque d'acier", "Plaque de diamant" },
 	},
 	{
-		id = "hologramme", title = "Hologramme", icon = "✨", quality = true, base = 300, growth = 30,
+		id = "hologramme", title = "Hologramme", icon = "✨", quality = true, base = 300, growth = 38,
 		color = Color3.fromRGB(64, 210, 200),
 		names = { "Aucun", "Autocollant brillant", "Bande dorée", "Reflet animé", "Hologramme 3D", "Hologramme cosmique" },
 	},
 	{
-		id = "stockage", title = "Stockage", icon = "📦", quality = false, base = 80, growth = 25,
+		id = "stockage", title = "Stockage", icon = "📦", quality = false, base = 80, growth = 32,
 		color = Color3.fromRGB(196, 138, 84),
 		names = { "Sac en papier", "Sac à dos", "Mallette", "Coffre", "Grand coffre", "Chambre forte" },
 	},
 	{
-		id = "livreur", title = "Livreur", icon = "🛵", quality = false, base = 400, growth = 25,
+		id = "livreur", title = "Livreur", icon = "🛵", quality = false, base = 400, growth = 32,
 		color = Color3.fromRGB(104, 200, 104),
 		names = { "Personne", "Cousin à vélo", "Scooter", "Camionnette", "Camion", "Flotte de camions" },
 	},
 	{
-		id = "avocat", title = "Avocat", icon = "⚖️", quality = false, base = 250, growth = 25,
+		id = "avocat", title = "Avocat", icon = "⚖️", quality = false, base = 250, growth = 32,
 		color = Color3.fromRGB(230, 120, 70),
 		names = { "Aucun", "Étudiant en droit", "Avocat stressé", "Avocat malin", "Cabinet réputé", "Star du barreau" },
 	},
@@ -56,9 +56,9 @@ Config.Lines = {
 -- back = profondeur derrière le centre (la façade est toujours à 24 studs devant).
 Config.Bases = {
 	{ name = "Garage", icon = "🚗", limit = 2, cost = 0, half = 22, back = 24, height = 12 },
-	{ name = "Maison", icon = "🏠", limit = 3, cost = 15000, half = 25, back = 24, height = 14 },
-	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 600000, half = 40, back = 80, height = 24 },
-	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 12000000, half = 40, back = 80, height = 26 },
+	{ name = "Maison", icon = "🏠", limit = 3, cost = 50000, half = 25, back = 24, height = 14 },
+	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 5000000, half = 40, back = 80, height = 24 },
+	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 250000000, half = 40, back = 80, height = 26 },
 }
 
 -- Plan de la ville. L'avenue commerçante suit l'axe X (z = 0), les deux rues
@@ -134,11 +134,33 @@ Config.Counters = {
 	imprimantes = { title = "Imprimante en plus", icon = "🖨️", limits = { 1, 2, 4, 6 }, base = 150, growth = 6 },
 	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 4, 8 }, base = 120000, growth = 1.6 },
 	magasinier = { title = "Magasinier", icon = "📋", limits = { 0, 0, 1, 1 }, base = 150000, growth = 1 },
+	reglages = { title = "Réglages fins", icon = "🎛️", limits = { 10, 20, 35, 50 }, base = 200, growth = 1.38 },
 	trottinette = { title = "Trottinette", icon = "🛴", limits = { 1, 1, 1, 1 }, base = 400, growth = 1 },
 	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
 }
 Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
 Config.WORKER_BONUS = 0.1 -- vitesse en plus par imprimeur
+Config.TUNE_BONUS = 0.03 -- valeur en plus par réglage
+Config.REBIRTH_COST = 0.6 -- prix du matériel en plus à chaque changement d'identité
+
+-- Difficulté -------------------------------------------------------------------
+Config.TIRED = 0.1 -- un client paie 10 % de moins à chaque vente rapprochée
+Config.TIRED_MAX = 4
+Config.TIRED_TIME = 40 -- secondes pour qu'il oublie une vente
+Config.WANTED_MAX = 5 -- étoiles de recherche : +1 par descente
+Config.WANTED_HEAT = 0.08 -- suspicion en plus par étoile
+Config.WANTED_FINE = 0.03 -- amende en plus par étoile
+Config.WANTED_TIME = 300 -- secondes pour perdre une étoile
+Config.BREAK_BASE = 1 -- pannes à partir de la maison
+Config.BREAK_MIN = 420 -- secondes de production entre deux pannes
+Config.BREAK_MAX = 780
+
+-- Rang affiché sur la base, selon le nombre d'identités
+Config.Ranks = {
+	{ at = 0, name = "Petit faussaire" }, { at = 1, name = "Faussaire" }, { at = 3, name = "Artisan de l'ombre" }, { at = 5, name = "Trafiquant" },
+	{ at = 8, name = "Chef de réseau" }, { at = 12, name = "Parrain" }, { at = 17, name = "Baron de Bloxie" }, { at = 23, name = "Fantôme" },
+	{ at = 30, name = "Légende" },
+}
 Config.LOOKOUT = 0.15 -- suspicion en moins par guetteur
 Config.WAGE = 0.012 -- salaire par employé et par minute, en part d'un sac plein
 Config.WAGE_EVERY = 60
@@ -184,16 +206,16 @@ Config.Paints = {
 	{ name = "Or", color = Color3.fromRGB(230, 180, 60), vip = true },
 }
 
--- Succès : trois paliers chacun, récompense en sacs pleins
-Config.TrophyRewards = { 2, 4, 8 }
+-- Succès : cinq paliers chacun, récompense en sacs pleins
+Config.TrophyRewards = { 2, 4, 8, 14, 25 }
 Config.Trophies = {
-	{ kind = "vendre", icon = "💵", name = "Grossiste", text = "billets vendus", goals = { 200, 2000, 15000 } },
-	{ kind = "dessiner", icon = "✏️", name = "Artiste", text = "billets dessinés", goals = { 30, 150, 600 } },
-	{ kind = "ameliorer", icon = "🔧", name = "Bricoleur", text = "achats", goals = { 5, 20, 50 } },
-	{ kind = "contrat", icon = "📱", name = "Négociateur", text = "contrats honorés", goals = { 3, 12, 40 } },
-	{ kind = "semer", icon = "🚓", name = "Insaisissable", text = "descentes semées", goals = { 1, 5, 20 } },
-	{ kind = "or", icon = "⭐", name = "Chercheur d'or", text = "billets en or", goals = { 5, 50, 300 } },
-	{ kind = "pointe", icon = "🔥", name = "Opportuniste", text = "ventes à l'heure de pointe", goals = { 2, 10, 40 } },
+	{ kind = "vendre", icon = "💵", name = "Grossiste", text = "billets vendus", goals = { 200, 2000, 15000, 100000, 1000000 } },
+	{ kind = "dessiner", icon = "✏️", name = "Artiste", text = "billets dessinés", goals = { 30, 150, 600, 2000, 6000 } },
+	{ kind = "ameliorer", icon = "🔧", name = "Bricoleur", text = "achats", goals = { 10, 50, 150, 500, 2000 } },
+	{ kind = "contrat", icon = "📱", name = "Négociateur", text = "contrats honorés", goals = { 3, 12, 40, 150, 500 } },
+	{ kind = "semer", icon = "🚓", name = "Insaisissable", text = "descentes semées", goals = { 1, 5, 20, 60, 200 } },
+	{ kind = "or", icon = "⭐", name = "Chercheur d'or", text = "billets en or", goals = { 5, 50, 300, 2000, 12000 } },
+	{ kind = "pointe", icon = "🔥", name = "Opportuniste", text = "ventes à l'heure de pointe", goals = { 2, 10, 40, 120, 400 } },
 }
 
 -- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre
@@ -350,6 +372,7 @@ end
 function Config.billValue(levels: Levels, rebirths: number): number
 	local value = math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
 	value = math.floor(value * (1 + levels.talValeur * 0.1) + 0.001)
+	value = math.floor(value * (1 + levels.reglages * Config.TUNE_BONUS) + 0.001)
 	if levels.passArgent > 0 then
 		value *= 2
 	end
@@ -386,16 +409,27 @@ function Config.blockedBy(id: string, level: number, base: number): string?
 end
 
 -- Prix du prochain niveau, ou nil si déjà au maximum.
-function Config.cost(id: string, level: number): number?
+function Config.rank(rebirths: number): string
+	local name = ""
+	for _, rank in ipairs(Config.Ranks) do
+		if rebirths >= rank.at then
+			name = rank.name
+		end
+	end
+	return name
+end
+
+function Config.cost(id: string, level: number, rebirths: number): number?
+	local factor = 1 + rebirths * Config.REBIRTH_COST
 	if id == "base" then
 		local nextBase = Config.Bases[level + 2]
-		return if nextBase then nextBase.cost else nil
+		return if nextBase then nextBase.cost * factor else nil
 	end
 	local line = Config.Counters[id] or Config.LineById[id]
 	if not line or level >= Config.maxLevel(id) then
 		return nil
 	end
-	local raw = line.base * line.growth ^ level
+	local raw = line.base * line.growth ^ level * factor
 	local step = 10 ^ math.max(0, math.floor(math.log10(raw)) - 1)
 	return math.floor(raw / step + 0.5) * step
 end
@@ -530,12 +564,12 @@ function Config.canPlace(id: string, spot: Spot, base: number, layout: Layout, p
 end
 
 -- Suspicion ajoutée par une vente. Des billets plus réalistes que nécessaire rassurent.
-function Config.heatGain(buyer, levels: Levels, count: number): number
+function Config.heatGain(buyer, levels: Levels, count: number, wanted: number): number
 	local surplus = Config.realism(levels) - buyer.min
 	local trust = math.clamp(1 - surplus / 80, 0.35, 1)
 	local lawyer = 1 - Config.LAWYER * levels.avocat
 	local fill = math.clamp(count / Config.capacity(levels), 0.25, 1)
-	return buyer.heat * trust * lawyer * fill * Config.lookout(levels)
+	return buyer.heat * trust * lawyer * fill * Config.lookout(levels) * (1 + wanted * Config.WANTED_HEAT)
 end
 
 function Config.talentText(talent, level: number): string
@@ -552,6 +586,18 @@ function Config.talentPoints(levels: Levels, rebirths: number): number
 	return math.max(0, rebirths - spent)
 end
 
+-- Client qui paie le mieux, en comptant ceux qui se lassent
+function Config.bestBuyer(realism: number, tired: { number }): number
+	local best, top = 1, 0
+	for i, buyer in ipairs(Config.Buyers) do
+		local mult = buyer.mult * (1 - tired[i] * Config.TIRED)
+		if realism >= buyer.min and mult > top then
+			best, top = i, mult
+		end
+	end
+	return best
+end
+
 function Config.effect(id: string, level: number): string
 	if id == "base" then
 		return `Matériel jusqu'au niveau {Config.Bases[level + 1].limit}`
@@ -559,6 +605,8 @@ function Config.effect(id: string, level: number): string
 		return `+{math.round(level * Config.PRINTER_BONUS * 100)} % de vitesse`
 	elseif id == "imprimeurs" then
 		return `+{math.round(level * Config.WORKER_BONUS * 100)} % de vitesse`
+	elseif id == "reglages" then
+		return `Niveau {level} : +{math.round(level * Config.TUNE_BONUS * 100)} % de valeur`
 	elseif id == "trottinette" then
 		return if level > 0 then "Touche V pour rouler" else "Traverse la ville très vite"
 	elseif id == "magasinier" then

@@ -633,12 +633,12 @@ local function buyAll()
 	while true do
 		local best, bestCost
 		for _, line in Config.Lines do
-			local c = Config.cost(line.id, state().levels[line.id])
+			local c = Config.cost(line.id, state().levels[line.id], state().rebirths)
 			if c and not Config.blockedBy(line.id, state().levels[line.id], state().levels.base) and (not bestCost or c < bestCost) then
 				best, bestCost = line.id, c
 			end
 		end
-		local nextBase = Config.cost("base", state().levels.base)
+		local nextBase = Config.cost("base", state().levels.base, state().rebirths)
 		if nextBase and nextBase <= state().cash then
 			best, bestCost = "base", nextBase
 			table.insert(milestones, `[{Config.Bases[state().levels.base + 2].name} {math.round((now - start) / 60)} min]`)
@@ -665,14 +665,32 @@ local function restock()
 		fetch()
 	end
 end
-while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
+local repairs = 0
+local function fix()
+	if state().broken then
+		repairs += 1
+		signal(plotOf(me):FindFirstChild("Reparer", true), "Triggered"):Fire(me)
+		run(0.3)
+		assert(not state().broken, "la réparation ne marche pas")
+	end
+end
+while Config.realism(state().levels) < 100 and now - start < 9 * 3600 do
 	go(me, at(me, 0, -16))
 	run(0.5)
+	fix()
 	restock()
 	buyAll()
+	while true do -- petits réglages réguliers
+		local cost = Config.cost("reglages", state().levels.reglages, state().rebirths)
+		if not cost or cost > state().cash * 0.2 or Config.blockedBy("reglages", state().levels.reglages, state().levels.base) then
+			break
+		end
+		buyEvent:FireServer("reglages")
+		run(0.2)
+	end
 	for _, id in { "imprimantes", "magasinier", "imprimeurs", "guetteurs" } do
 		local level = state().levels[id]
-		local cost = Config.cost(id, level)
+		local cost = Config.cost(id, level, state().rebirths)
 		if cost and not Config.blockedBy(id, level, state().levels.base) and cost < state().cash / 2 then
 			buyEvent:FireServer(id)
 			run(0.2)
@@ -688,13 +706,8 @@ while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
 		wait += 1
 	end
 	run(9) -- trajet
-	local realism, pick = Config.realism(state().levels), 1
-	for i, b in Config.Buyers do
-		if realism >= b.min then
-			pick = i
-		end
-	end
-	while state().heat + Config.heatGain(Config.Buyers[pick], state().levels, state().bag) >= 100 do
+	local pick = Config.bestBuyer(Config.realism(state().levels), state().tired)
+	while state().heat + Config.heatGain(Config.Buyers[pick], state().levels, state().bag, state().wanted) >= 100 do
 		run(1)
 	end
 	sellAt(me, pick)
@@ -710,7 +723,8 @@ while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
 	end
 end
 print("      paliers : " .. table.concat(milestones, ", "))
-print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes`)
+print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes, {repairs} pannes, réglages {state().levels.reglages}`)
+check(repairs > 0, "les pannes arrivent et se réparent")
 check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
 print(`      équipe : {state().levels.imprimeurs} imprimeurs, {state().levels.guetteurs} guetteurs, {state().levels.imprimantes} imprimantes`)
 go(me, at(me, 30, 60))
@@ -724,6 +738,7 @@ check(Config.realism(state().levels) == 100, "le 100 % est atteignable")
 local function force()
 	-- vend sac après sac sans attendre, avec l'avocat au niveau actuel
 	for _ = 1, 60 do
+		fix()
 		go(me, at(me, 0, -16))
 		run(6)
 		sellAt(me, 5)

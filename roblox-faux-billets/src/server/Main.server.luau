@@ -37,7 +37,8 @@ type Session = {
 	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
 	sheets: number, ink: number, orders: { Order }, layout: Config.Layout, passes: { [string]: boolean },
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
-	talents: { [string]: number }, paint: number, paintAt: number,
+	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, wear: number, breakAt: number,
+	paint: number, paintAt: number,
 	play: number, playDay: number, gifts: number, riding: Model?,
 	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
@@ -80,6 +81,7 @@ end
 local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
+		tired = s.tired, wanted = s.wanted, broken = s.broken,
 		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
@@ -112,7 +114,7 @@ local function save(s: Session): boolean
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, rebirths = s.rebirths, total = s.total,
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
-		talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
+		wanted = s.wanted, talents = table.clone(s.talents), paint = s.paint, stats = table.clone(s.stats), trophies = table.clone(s.trophies), codes = table.clone(s.codes),
 		play = s.play, playDay = s.playDay, gifts = s.gifts,
 		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
@@ -123,7 +125,7 @@ end
 
 local function signText(s: Session): string
 	local crown = if s.levels.passVip > 0 then "👑 " else ""
-	return `{crown}{Config.Bases[s.levels.base + 1].icon} BASE DE {s.player.DisplayName}`
+	return `{crown}{Config.Bases[s.levels.base + 1].icon} {s.player.DisplayName} · {Config.rank(s.rebirths)}`
 end
 
 -- État des commandes affiché sur chaque machine et sur la pile de colis
@@ -178,7 +180,7 @@ local function refreshBox(s: Session)
 end
 
 local function applyLevels(s: Session)
-	s.plot.layout, s.plot.paint = s.layout, s.paint
+	s.plot.layout, s.plot.paint, s.plot.rebirths = s.layout, s.paint, s.rebirths
 	World.setBase(s.plot, s.levels.base)
 	for _, line in ipairs(Config.Lines) do
 		World.setGear(s.plot, line.id, s.levels[line.id])
@@ -210,7 +212,7 @@ end
 
 local function allMaxed(s: Session): boolean
 	for id, level in pairs(s.levels) do
-		if Config.cost(id, level) then
+		if Config.cost(id, level, s.rebirths) then
 			return false
 		end
 	end
@@ -284,7 +286,7 @@ end
 
 local function buyBase(s: Session)
 	local level = s.levels.base
-	local cost = Config.cost("base", level)
+	local cost = Config.cost("base", level, s.rebirths)
 	if not cost then
 		notice(s, "error", "Tu as déjà la meilleure base")
 		return
@@ -661,7 +663,7 @@ local function buy(s: Session, id: string)
 		return
 	end
 	local level = s.levels[id]
-	local cost = Config.cost(id, level)
+	local cost = Config.cost(id, level, s.rebirths)
 	if not cost then
 		notice(s, "error", "Déjà au niveau maximum")
 		return
@@ -688,6 +690,9 @@ local function buy(s: Session, id: string)
 	elseif id == "imprimantes" then
 		order(s, id, Config.PRINTER_TIME, 1)
 		notice(s, "buy", "🚚 Imprimante d'appoint : livraison en route")
+	elseif id == "reglages" then
+		s.levels[id] = level + 1
+		notice(s, "buy", `🎛️ {Config.effect(id, level + 1)}`)
 	elseif id == "trottinette" then
 		s.levels[id] = 1
 		notice(s, "buy", "🛴 Trottinette achetée ! Touche V ou bouton ROULER")
@@ -709,8 +714,12 @@ local function endRaid(s: Session)
 	s.dirty = true
 end
 
+local function raidFine(s: Session): number
+	return Config.RAID_FINE + s.wanted * Config.WANTED_FINE
+end
+
 local function caught(s: Session)
-	local fine = math.floor(s.cash * Config.RAID_FINE)
+	local fine = math.floor(s.cash * raidFine(s))
 	s.cash -= fine
 	s.bag, s.gold = 0, 0
 	endRaid(s)
@@ -729,6 +738,8 @@ local function startRaid(s: Session)
 	local onStreet = math.abs(here.Z) > 70 -- rue résidentielle plutôt qu'avenue
 	local toward = if onStreet and math.sign(home.Z) == math.sign(here.Z) then home.X else Config.streetBetween(here.X, home.X)
 	local side = if toward > here.X then -1 else 1
+	s.wanted = math.min(Config.WANTED_MAX, s.wanted + 1)
+	s.wantedAt = os.clock()
 	local position = Vector3.new(here.X + side * Config.POLICE_START, 0, if onStreet then street elseif here.Z > 0 then 16 else -16)
 	local dir = Vector3.new(side, 0, 0)
 	local car = World.policeCar()
@@ -822,14 +833,20 @@ local function sell(s: Session, index: number)
 	end
 	local count = s.bag
 	local units = count + s.gold * (Config.GOLD_VALUE - 1)
-	local mult = buyer.mult * (if rush == index then Config.RUSH_MULT else 1)
+	-- à l'heure de pointe, le client n'est jamais lassé
+	local tired = if rush == index then 0 else s.tired[index]
+	local mult = buyer.mult * (if rush == index then Config.RUSH_MULT else 1) * (1 - tired * Config.TIRED)
 	local gain = math.floor(units * Config.billValue(s.levels, s.rebirths) * mult)
 	s.bag, s.gold = 0, 0
 	earn(s, gain)
-	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count) * (if night then Config.NIGHT_HEAT else 1))
+	s.heat = math.min(Config.HEAT_MAX, s.heat + Config.heatGain(buyer, s.levels, count, s.wanted) * (if night then Config.NIGHT_HEAT else 1))
 	s.tutorial = math.max(s.tutorial, 2)
 	s.dirty = true
 	notice(s, "sell", `+{Config.money(gain)}`, count)
+	if tired >= 2 then
+		notice(s, "error", `{buyer.name} se lasse : -{math.round(tired * Config.TIRED * 100)} %. Essaie un autre client`)
+	end
+	s.tired[index] = math.min(Config.TIRED_MAX, s.tired[index] + 1)
 	progress(s, "vendre", count)
 	progress(s, "gagner", gain)
 	if rush == index then
@@ -987,6 +1004,8 @@ local function rebirth(s: Session)
 	s.rebirths += 1
 	s.cash, s.stock, s.bag, s.gold, s.heat = 0, 0, 0, 0, 0
 	s.printed, s.auto = 0, 0
+	s.wanted, s.broken, s.wear = 0, false, 0
+	World.setBroken(s.plot, false)
 	s.offers, s.deal = {}, nil
 	s.levels = Config.newLevels()
 	s.orders, s.layout = {}, {}
@@ -1000,7 +1019,7 @@ local function rebirth(s: Session)
 	applyLevels(s)
 	applyPasses(s)
 	s.cash = Config.StartCash[s.levels.talDepart + 1]
-	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} et 1 point de talent`)
+	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} et 1 point de talent. Rang : {Config.rank(s.rebirths)}`)
 	task.spawn(save, s)
 end
 
@@ -1020,7 +1039,42 @@ local function stepGifts(s: Session, dt: number)
 	end
 end
 
+-- Difficulté : clients lassés, étoiles de recherche et pannes
+local function stepTrouble(s: Session)
+	if os.clock() - s.tiredAt > Config.TIRED_TIME then
+		s.tiredAt = os.clock()
+		for i, value in ipairs(s.tired) do
+			if value > 0 then
+				s.tired[i] = value - 1
+				s.dirty = true
+			end
+		end
+	end
+	if s.wanted > 0 and not s.raid and os.clock() - s.wantedAt > Config.WANTED_TIME then
+		s.wantedAt = os.clock()
+		s.wanted -= 1
+		s.dirty = true
+	end
+	if not s.broken and s.levels.base >= Config.BREAK_BASE and s.wear > s.breakAt then
+		s.broken = true
+		s.dirty = true
+		World.setBroken(s.plot, true)
+		notice(s, "broken", "⚠️ La presse est en panne ! Va la réparer")
+	end
+end
+
+local function repair(s: Session)
+	if s.broken then
+		s.broken, s.wear, s.breakAt = false, 0, math.random(Config.BREAK_MIN, Config.BREAK_MAX)
+		s.dirty = true
+		World.setBroken(s.plot, false)
+		notice(s, "buy", "🔧 Presse réparée !")
+		notice(s, "spark", "presse")
+	end
+end
+
 local function step(s: Session, dt: number)
+	stepTrouble(s)
 	stepGifts(s, dt)
 	stepPhone(s)
 	stepOrders(s)
@@ -1028,7 +1082,8 @@ local function step(s: Session, dt: number)
 	local capacity = Config.capacity(s.levels)
 	local before = s.stock
 	local possible = math.min(capacity - s.stock, s.sheets, s.ink)
-	if possible > 0 then
+	if possible > 0 and not s.broken then
+		s.wear += dt
 		s.printed += dt / Config.interval(s.levels)
 		local whole = math.floor(s.printed)
 		s.printed -= whole
@@ -1083,7 +1138,7 @@ local function flush(s: Session)
 	s.dirty = false
 	local capacity = Config.capacity(s.levels)
 	World.setStock(s.plot, s.stock, capacity)
-	s.plot.model:SetAttribute("Running", s.stock < capacity and s.sheets > 0 and s.ink > 0)
+	s.plot.model:SetAttribute("Running", s.stock < capacity and s.sheets > 0 and s.ink > 0 and not s.broken)
 	s.cashStat.Value = Config.money(s.cash)
 	s.rebirthStat.Value = s.rebirths
 	StateEvent:FireClient(s.player, snapshot(s))
@@ -1105,7 +1160,8 @@ local function releasePlot(plot: World.Plot)
 	plot.model:SetAttribute("Running", false)
 	plot.model:SetAttribute("Tier", 1)
 	plot.onMove = nil
-	plot.paint = 1
+	plot.paint, plot.rebirths = 1, 0
+	World.setBroken(plot, false)
 	plot.layout, plot.orders = {}, {}
 	World.setPrinters(plot, 0)
 	World.setTeam(plot, Config.newLevels())
@@ -1321,8 +1377,10 @@ local function onPlayer(player: Player)
 		sheets = if d.sheets == nil then Config.START_SUPPLIES else number(d.sheets, 1e6),
 		ink = if d.ink == nil then Config.START_SUPPLIES else number(d.ink, 1e6),
 		orders = loadOrders(d.orders, levels), layout = loadLayout(d.layout, levels), passes = passes,
+		tired = table.create(#Config.Buyers, 0), tiredAt = os.clock(), wanted = number(d.wanted, Config.WANTED_MAX), wantedAt = os.clock(),
+		broken = false, wear = 0, breakAt = math.random(Config.BREAK_MIN, Config.BREAK_MAX),
 		talents = talents, paint = math.max(1, number(d.paint, #Config.Paints)), paintAt = 0,
-		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, 3), codes = loadReceipts(d.codes), codeAt = 0,
+		stats = loadCounts(d.stats, 1e12), trophies = loadCounts(d.trophies, #Config.TrophyRewards), codes = loadReceipts(d.codes), codeAt = 0,
 		play = number(d.play, 86400), playDay = number(d.playDay, 1e9), gifts = number(d.gifts, #Config.Gifts), riding = nil,
 		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
@@ -1355,7 +1413,7 @@ local function onLeave(player: Player)
 	end
 	sessions[player] = nil
 	if s.raid then -- quitter pendant une descente ne sauve pas le sac
-		s.cash -= math.floor(s.cash * Config.RAID_FINE)
+		s.cash -= math.floor(s.cash * raidFine(s))
 		s.bag, s.gold = 0, 0
 		s.raid.car:Destroy()
 		s.raid = nil
@@ -1385,6 +1443,12 @@ for _, plot in ipairs(plots) do
 			end
 		end)
 	end
+	plot.repairPrompt.Triggered:Connect(function(player)
+		local s = owner(player)
+		if s then
+			repair(s)
+		end
+	end)
 	plot.parcelPrompt.Triggered:Connect(function(player)
 		local s = owner(player)
 		if s then

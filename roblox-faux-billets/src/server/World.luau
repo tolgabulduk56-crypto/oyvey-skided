@@ -271,6 +271,7 @@ export type Plot = {
 	cf: CFrame,
 	sign: TextLabel,
 	info: TextLabel,
+	rebirths: number, repairPrompt: ProximityPrompt, smoke: Smoke, alarm: Part,
 	paint: number, layout: Config.Layout, orders: { [string]: string }, onMove: ((Player, string) -> ())?,
 	printers: Folder, team: Folder, parcels: Part, parcelTape: Part, parcelGui: BillboardGui, parcelLabel: TextLabel, parcelPrompt: ProximityPrompt,
 	base: number, shell: Model, front: Part, screen: Part, infoPart: Part,
@@ -287,7 +288,7 @@ function World.setGear(plot: Plot, id: string, level: number)
 	s.level = level
 	s.gear:ClearAllChildren()
 	gear[id](s.gear, s.cf, level, line.color)
-	local cost = Config.cost(id, level)
+	local cost = Config.cost(id, level, plot.rebirths)
 	s.title.Text = `{line.icon} {line.names[level + 1]}`
 	local blocked = Config.blockedBy(id, level, plot.base)
 	local order = plot.orders[id]
@@ -547,9 +548,10 @@ function World.setBase(plot: Plot, level: number)
 	plot.screen.CFrame = plot.cf * CFrame.new(-13, h - 0.6 - sh / 2, 23.2)
 	plot.infoPart.CFrame = plot.cf * CFrame.new(11, h - 1.6, 23.2)
 	local upcoming = Config.Bases[level + 2]
+	local price = Config.cost("base", level, plot.rebirths) or 0
 	plot.baseTitle.Text = `{info.icon} {info.name}`
-	plot.basePrice.Text = if upcoming then `Agrandir en {upcoming.name} : {Config.money(upcoming.cost)}` else "BASE MAX"
-	plot.basePrompt.ObjectText = if upcoming then `{upcoming.name} ({Config.money(upcoming.cost)})` else info.name
+	plot.basePrice.Text = if upcoming then `Agrandir en {upcoming.name} : {Config.money(price)}` else "BASE MAX"
+	plot.basePrompt.ObjectText = if upcoming then `{upcoming.name} ({Config.money(price)})` else info.name
 	plot.basePrompt.Enabled = upcoming ~= nil and plot.model:GetAttribute("Owner") ~= 0
 	for id in pairs(plot.stations) do
 		World.placeStation(plot, id)
@@ -627,6 +629,12 @@ function World.setTeam(plot: Plot, levels: Config.Levels)
 	for i = 1, levels.guetteurs do
 		worker(if i == 1 then -10 else 19, -28, 0, rgb(70, 60, 90), "Guetteur")
 	end
+end
+
+function World.setBroken(plot: Plot, broken: boolean)
+	plot.repairPrompt.Enabled = broken
+	plot.smoke.Enabled = broken
+	plot.alarm.Transparency = if broken then 0 else 1
 end
 
 function World.setParcels(plot: Plot, count: number)
@@ -745,8 +753,21 @@ function World.makePlot(root: Instance, index: number): Plot
 	local handPrompt = prompt(pad, "Dessiner un billet", "Table de dessin", 0, 9)
 	handPrompt.Enabled = false
 
+	-- panne de la presse : fumée, voyant rouge et bouton de réparation
+	local alarm = part(model, Vector3.new(1.4, 1.4, 1.4), cf * CFrame.new(5.5, 7.5, 12), rgb(255, 70, 60), M.Neon, { Name = "Alarme", Shape = Enum.PartType.Ball, Transparency = 1, CanCollide = false })
+	local smoke = Instance.new("Smoke")
+	smoke.Color = rgb(70, 70, 76)
+	smoke.Enabled = false
+	smoke.Parent = alarm
+	local repairAt = part(model, Vector3.new(1, 1, 1), cf * CFrame.new(5.5, 3, 8.4), rgb(255, 70, 60), nil, { Transparency = 1, CanCollide = false, CanQuery = false })
+	local repairPrompt = prompt(repairAt, "Réparer", "Presse en panne", 2, 12)
+	repairPrompt.Name = "Reparer"
+	repairPrompt.KeyboardKeyCode = Enum.KeyCode.Q
+	repairPrompt.UIOffset = Vector2.new(0, -84)
+	repairPrompt.Enabled = false
+
 	local plot: Plot = {
-		index = index, model = model, cf = cf, base = 0, paint = 1, layout = {}, orders = {}, onMove = nil,
+		index = index, model = model, cf = cf, base = 0, paint = 1, rebirths = 0, repairPrompt = repairPrompt, smoke = smoke, alarm = alarm, layout = {}, orders = {}, onMove = nil,
 		printers = printers, team = team, parcels = parcels, parcelTape = tape, parcelGui = parcelGui, parcelLabel = parcelLabel, parcelPrompt = parcelPrompt,
 		shell = shellModel, front = front, screen = screen, infoPart = infoPart,
 		baseTitle = baseTitle, basePrice = basePrice, basePrompt = basePrompt, sign = signLabel, info = info, stations = {},

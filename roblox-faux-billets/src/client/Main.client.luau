@@ -207,7 +207,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -428,7 +428,7 @@ for _, line in ipairs(shopLines) do
 	local row, parts, _, setPips, offer = addRow("materiel", line.id, line.icon, line.color, Config.maxLevel(line.id), buyer(line.id))
 	table.insert(rows, { tab = "materiel", frame = row, update = function(s)
 		local level = s.levels[line.id]
-		local cost = Config.cost(line.id, level)
+		local cost = Config.cost(line.id, level, s.rebirths)
 		local name = line.names[level + 1]
 		parts.name.Text = if name == "Aucun" or name == "Personne" then line.title else name
 		parts.now.Text = Config.effect(line.id, level)
@@ -438,15 +438,15 @@ for _, line in ipairs(shopLines) do
 	end })
 end
 for _, c in ipairs({
-	{ "materiel", "imprimantes", rgb(74, 144, 226), "Commander" }, { "materiel", "trottinette", rgb(80, 190, 175), "Acheter" }, { "equipe", "imprimeurs", rgb(60, 110, 190), "Embaucher" },
+	{ "materiel", "imprimantes", rgb(74, 144, 226), "Commander" }, { "materiel", "reglages", rgb(240, 150, 90), "Régler" }, { "materiel", "trottinette", rgb(80, 190, 175), "Acheter" }, { "equipe", "imprimeurs", rgb(60, 110, 190), "Embaucher" },
 	{ "equipe", "magasinier", rgb(80, 160, 100), "Embaucher" }, { "equipe", "guetteurs", rgb(130, 100, 190), "Embaucher" },
 }) do
 	local tab, id = c[1] :: string, c[2] :: string
 	local info = Config.Counters[id]
-	local row, parts, _, setPips, offer = addRow(tab, id, info.icon, c[3] :: Color3, Config.maxLevel(id), buyer(id))
+	local row, parts, _, setPips, offer = addRow(tab, id, info.icon, c[3] :: Color3, if id == "reglages" then 0 else Config.maxLevel(id), buyer(id))
 	table.insert(rows, { tab = tab, frame = row, update = function(s)
 		local level = s.levels[id]
-		local cost = Config.cost(id, level)
+		local cost = Config.cost(id, level, s.rebirths)
 		parts.name.Text = info.title
 		parts.now.Text = if tab == "equipe" and level > 0 and s.levels.greve > 0 then "💤 En grève, paie les salaires" else Config.effect(id, level)
 		parts.nextUp.Text = if cost then `> {Config.effect(id, level + 1)}` else ""
@@ -612,7 +612,7 @@ local function showTab(id: string)
 	currentTab = id
 	for _, tab in ipairs(TABS) do
 		if tab.id == id then
-			shopTitle.Text = tab.title
+			shopTitle.Text = if id == "talents" and state then `Rang : {Config.rank((state :: any).rebirths)}` else tab.title
 		end
 	end
 	for key, b in pairs(tabButtons) do
@@ -1033,23 +1033,13 @@ local function buyerPosition(index: number): Vector3
 	return (Config.facing(Config.BuyerSpots[index]) * CFrame.new(0, 2, -5)).Position
 end
 
-local function bestBuyer(realism: number): number
-	local best = 1
-	for i, buyer in ipairs(Config.Buyers) do
-		if realism >= buyer.min then
-			best = i
-		end
-	end
-	return best
-end
-
 local function render(s: State)
 	local realism = Config.realism(s.levels)
 	local tier = Config.tier(realism)
 	local info = Config.Tiers[tier]
 	local value = Config.billValue(s.levels, s.rebirths)
 	local capacity = Config.capacity(s.levels)
-	local best = bestBuyer(realism)
+	local best = Config.bestBuyer(realism, s.tired)
 
 	if tier ~= shownTier then
 		shownTier = tier
@@ -1076,7 +1066,7 @@ local function render(s: State)
 	end
 
 	-- le meilleur prix possible, heure de pointe comprise
-	local bestMult = Config.Buyers[best].mult
+	local bestMult = Config.Buyers[best].mult * (1 - s.tired[best] * Config.TIRED)
 	local rush = s.rush
 	if rush and realism >= Config.Buyers[rush].min and Config.Buyers[rush].mult * Config.RUSH_MULT > bestMult then
 		best = rush
@@ -1088,7 +1078,8 @@ local function render(s: State)
 	tween(bagFill, 0.2, { Size = UDim2.fromScale(math.clamp(s.bag / capacity, 0, 1), 1) })
 
 	local heat = math.floor(s.heat)
-	heatText.Text = if s.night then `🌙 Suspicion {heat} %` else `Suspicion {heat} %`
+	local stars = string.rep("★", s.wanted)
+	heatText.Text = if s.wanted > 0 then `{if s.night then "🌙 " else ""}Suspicion {heat} %  {stars}` elseif s.night then `🌙 Suspicion {heat} %` else `Suspicion {heat} %`
 	tween(heatFill, 0.3, { Size = UDim2.fromScale(s.heat / 100, 1) })
 	heatFill.BackgroundColor3 = if heat >= 70 then RED elseif heat >= 40 then rgb(240, 160, 60) else rgb(46, 132, 88)
 
@@ -1103,7 +1094,7 @@ local function render(s: State)
 	local points = Config.talentPoints(s.levels, s.rebirths)
 	tabButtons.talents.Text = if points > 0 then `🧬 Talents ({points})` else "🧬 Talents"
 	rideOwned = s.levels.trottinette > 0
-	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0))
+	rideCaption.Text = if s.riding then "DESCENDRE" elseif rideOwned then "ROULER" else Config.money(Config.cost("trottinette", 0, s.rebirths))
 	rideCaption.TextSize = if s.riding then 12 else 15
 	badge.Visible = affordable > 0
 	badgeText.Text = tostring(affordable)
@@ -1140,7 +1131,7 @@ local function render(s: State)
 		goalText.Text = "2. Va vendre ton sac à Kévin, au bac à sable"
 		pointTo(buyerPosition(1), GOLD)
 	elseif s.tutorial < 3 then
-		goalText.Text = `3. Achète du matériel dans l'atelier ({Config.money(Config.cost("papier", 0))})`
+		goalText.Text = `3. Achète du matériel dans l'atelier ({Config.money(Config.cost("papier", 0, s.rebirths))})`
 		pointTo(nil, GOLD)
 	elseif carried then
 		if carried == "imprimantes" then
@@ -1151,6 +1142,9 @@ local function render(s: State)
 			goalText.Text = `🔧 Installe : {Config.LineById[carried].title}`
 			pointTo((home * CFrame.new(spot[1], 2, spot[2])).Position, GOLD)
 		end
+	elseif s.broken then
+		goalText.Text = "⚠️ Presse en panne ! Répare-la dans ta base"
+		pointTo((home * CFrame.new(5.5, 2, 8)).Position, RED)
 	elseif parcels > 0 then
 		goalText.Text = "📦 Récupère ton colis devant ta base"
 		pointTo((home * CFrame.new(14.5, 2, -29)).Position, GOLD)
@@ -1167,18 +1161,26 @@ local function render(s: State)
 		end
 	else
 		pointTo(nil, GOLD)
+		-- tout le matériel permis par la base est acheté : il reste à payer le prochain lieu
+		local saving = s.levels.base < #Config.Bases - 1
+		for _, line in ipairs(Config.Lines) do
+			saving = saving and s.levels[line.id] >= Config.Bases[s.levels.base + 1].limit
+		end
 		if heat >= 70 then
 			goalText.Text = "Trop de suspicion ! Attends avant de revendre"
 		elseif rush and best == rush and s.bag > 0 then
 			goalText.Text = `🔥 {Config.Buyers[rush].name} paie double, vite !`
 			pointTo(buyerPosition(rush), rgb(255, 140, 40))
-		elseif Config.cost("base", s.levels.base) and s.cash >= Config.cost("base", s.levels.base) then
+		elseif Config.cost("base", s.levels.base, s.rebirths) and s.cash >= Config.cost("base", s.levels.base, s.rebirths) then
 			goalText.Text = `Agrandis ta base : {baseNames[s.levels.base + 2]} !`
 			pointTo((home * CFrame.new(-15, 2, -29)).Position, GOLD)
 		elseif s.bag >= capacity then
 			goalText.Text = `Sac plein, meilleur client : {Config.Buyers[best].name}`
 		elseif realism >= 100 then
 			goalText.Text = "Va à l'aéroport pour changer d'identité"
+		elseif saving then
+			local price = Config.cost("base", s.levels.base, s.rebirths) :: number
+			goalText.Text = `🏗️ Économise pour : {baseNames[s.levels.base + 2]}  {Config.money(s.cash)} / {Config.money(price)}`
 		elseif upcoming then
 			goalText.Text = `Prochain billet : {upcoming.name}, à {upcoming.at} %`
 		end
@@ -1242,6 +1244,9 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		play(ping, 1.1)
 	elseif kind == "welcome" then
 		welcome(extra)
+	elseif kind == "broken" then
+		toast(message, RED)
+		play(ping, 0.6)
 	elseif kind == "trophy" then
 		toast(message, GOLD)
 		play(ping, 1.5)
