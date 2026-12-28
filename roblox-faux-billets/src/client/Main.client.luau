@@ -95,11 +95,29 @@ heatText.ZIndex = 5
 local card = frame(root, UDim2.new(0, 14, 0.42, 0), UDim2.fromOffset(264, 252), Vector2.new(0, 0.5), PANEL, 18)
 local cardStroke = outline(card, SOFT, 3)
 local billHolder = frame(card, UDim2.fromOffset(12, 12), UDim2.fromOffset(240, 110), Vector2.zero, INK, 8)
+local uvButton = make("TextButton", card, {
+	Position = UDim2.new(1, -10, 0, 198), Size = UDim2.fromOffset(46, 46), AnchorPoint = Vector2.new(1, 0),
+	BackgroundColor3 = rgb(70, 80, 235), BorderSizePixel = 0, Text = "🔦", TextSize = 24, Font = BODY, TextColor3 = WHITE, ZIndex = 5,
+})
+corner(uvButton, 23)
+outline(uvButton, PANEL, 3)
 local tierText = label(card, 14, 128, 236, 26, "", 21, WHITE, TITLE)
 local realismText = label(card, 14, 156, 236, 18, "", 14, MUTED, BODY)
 local _, realismFill = bar(card, 14, 178, 236, 14, GOLD)
-local valueText = label(card, 14, 200, 236, 20, "", 16, GREEN, BODY)
-local rateText = label(card, 14, 222, 236, 18, "", 13, MUTED, BODY)
+local valueText = label(card, 14, 200, 190, 20, "", 16, GREEN, BODY)
+local rateText = label(card, 14, 222, 190, 18, "", 13, MUTED, BODY)
+
+-- Missions (sous la carte du billet)
+local missionBox = frame(root, UDim2.new(0, 14, 0.42, 136), UDim2.fromOffset(264, 146), Vector2.zero, PANEL, 18)
+label(missionBox, 14, 6, 236, 22, "Missions", 18, GOLD, TITLE)
+local missionRows = {}
+for i = 1, 3 do
+	local y = 30 + (i - 1) * 38
+	local text = label(missionBox, 14, y, 176, 18, "", 13, WHITE, BODY)
+	local reward = label(missionBox, 170, y, 80, 18, "", 13, GREEN, BODY, Enum.TextXAlignment.Right)
+	local _, fill = bar(missionBox, 14, y + 20, 236, 8, GOLD)
+	missionRows[i] = { text = text, reward = reward, fill = fill }
+end
 
 -- Sac (bas, centre)
 local bagBox = frame(root, UDim2.new(0.5, 0, 1, -14), UDim2.fromOffset(340, 58), Vector2.new(0.5, 1), PANEL, 16)
@@ -143,26 +161,36 @@ local list = make("ScrollingFrame", shop, {
 	AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
 })
 local grid = make("UIGridLayout", list, {
-	CellSize = UDim2.fromOffset(402, 114), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder,
+	CellSize = UDim2.fromOffset(402, 90), CellPadding = UDim2.fromOffset(10, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 })
 
-type Row = { update: (number, number) -> () }
+type Row = { update: (number, number, number) -> () }
 local rows: { [string]: Row } = {}
-for order, line in ipairs(Config.Lines) do
+local baseNames = {}
+for i, base in ipairs(Config.Bases) do
+	baseNames[i] = base.name
+end
+local shopLines = { { id = "base", title = "Base", icon = "🏠", color = rgb(245, 170, 60), names = baseNames } }
+for _, line in ipairs(Config.Lines) do
+	table.insert(shopLines, line)
+end
+for order, line in ipairs(shopLines) do
+	local steps = Config.maxLevel(line.id)
 	local row = make("Frame", list, { Name = line.id, LayoutOrder = order, BackgroundColor3 = INK, BorderSizePixel = 0 })
 	corner(row, 14)
-	local icon = frame(row, UDim2.fromOffset(10, 10), UDim2.fromOffset(62, 62), Vector2.zero, line.color, 14)
-	label(icon, 0, 0, 62, 62, line.icon, 36, WHITE, BODY, Enum.TextXAlignment.Center)
-	local name = label(row, 82, 8, 186, 24, "", 19, WHITE, TITLE)
-	local now = label(row, 82, 33, 186, 18, "", 13, MUTED, BODY)
-	local nextUp = label(row, 82, 53, 186, 18, "", 13, GREEN, BODY)
+	local icon = frame(row, UDim2.fromOffset(10, 9), UDim2.fromOffset(56, 56), Vector2.zero, line.color, 14)
+	label(icon, 0, 0, 56, 56, line.icon, 32, WHITE, BODY, Enum.TextXAlignment.Center)
+	local name = label(row, 78, 5, 196, 24, "", 19, WHITE, TITLE)
+	local now = label(row, 78, 28, 196, 18, "", 13, MUTED, BODY)
+	local nextUp = label(row, 78, 46, 196, 18, "", 13, GREEN, BODY)
 	local pips = {}
-	for i = 1, Config.MAX_LEVEL do
-		pips[i] = frame(row, UDim2.fromOffset(10 + (i - 1) * 52, 88), UDim2.fromOffset(46, 12), Vector2.zero, SOFT, 6)
+	local pipWidth = 260 / steps
+	for i = 1, steps do
+		pips[i] = frame(row, UDim2.fromOffset(10 + (i - 1) * pipWidth, 73), UDim2.fromOffset(pipWidth - 6, 10), Vector2.zero, SOFT, 5)
 	end
 	local button = make("TextButton", row, {
-		Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(112, 74), AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundColor3 = GREEN, BorderSizePixel = 0, Text = "", TextSize = 19, Font = TITLE, TextColor3 = INK,
+		Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(112, 70), AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundColor3 = GREEN, BorderSizePixel = 0, Text = "", TextSize = 17, Font = TITLE, TextColor3 = INK,
 	})
 	corner(button, 14)
 	button.Activated:Connect(function()
@@ -170,7 +198,7 @@ for order, line in ipairs(Config.Lines) do
 		remotes.Buy:FireServer(line.id)
 	end)
 	rows[line.id] = {
-		update = function(level: number, cash: number)
+		update = function(level: number, cash: number, base: number)
 			local cost = Config.cost(line.id, level)
 			name.Text = line.names[level + 1]
 			if name.Text == "Aucun" or name.Text == "Personne" then
@@ -187,6 +215,10 @@ for order, line in ipairs(Config.Lines) do
 				button.Text = "MAX"
 				button.BackgroundColor3 = GOLD
 				button.TextColor3 = INK
+			elseif Config.blockedBy(line.id, level, base) then
+				button.Text = `🔒 Base\n{Config.blockedBy(line.id, level, base)}`
+				button.BackgroundColor3 = SOFT
+				button.TextColor3 = MUTED
 			else
 				local can = cash >= cost
 				button.Text = `Acheter\n{Config.money(cost)}`
@@ -230,7 +262,7 @@ for i, e in ipairs({
 end
 local raidBox = frame(raidLayer, UDim2.new(0.5, 0, 0, 108), UDim2.fromOffset(440, 66), Vector2.new(0.5, 0), RED, 18)
 local raidTitle = label(raidBox, 0, 4, 440, 34, "", 28, WHITE, TITLE, Enum.TextXAlignment.Center)
-label(raidBox, 0, 38, 440, 20, "Cours jusqu'à ton entrepôt, suis la flèche", 15, WHITE, BODY, Enum.TextXAlignment.Center)
+label(raidBox, 0, 38, 440, 20, "Cours jusqu'à ta base, suis la flèche", 15, WHITE, BODY, Enum.TextXAlignment.Center)
 
 -- Messages -----------------------------------------------------------------
 local toastList = make("Frame", root, {
@@ -280,6 +312,48 @@ local function floater(message: string, color: Color3, size: number)
 	end)
 end
 
+-- Étincelles sur la machine qui vient d'être améliorée
+local function spark(position: Vector3, color: Color3)
+	local p = make("Part", workspace, {
+		Name = "Etincelles", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1,
+		Size = Vector3.new(6, 1, 5), CFrame = CFrame.new(position),
+	})
+	local emitter = make("ParticleEmitter", p, {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds", Enabled = false, Color = ColorSequence.new(color),
+		Speed = NumberRange.new(8, 16), Lifetime = NumberRange.new(0.6, 1.2), SpreadAngle = Vector2.new(40, 40),
+		LightEmission = 0.8, Size = NumberSequence.new(0.9), Acceleration = Vector3.new(0, -14, 0),
+	})
+	emitter:Emit(45)
+	task.delay(2, function()
+		p:Destroy()
+	end)
+end
+
+-- Petit panneau au retour du joueur
+local function welcome(info: { offline: number, gift: number, streak: number })
+	local box = frame(root, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(440, 236), Vector2.new(0.5, 0.5), PANEL, 22)
+	box.ZIndex = 45
+	outline(box, GOLD, 4)
+	label(box, 0, 14, 440, 40, "Bon retour !", 34, GOLD, TITLE, Enum.TextXAlignment.Center)
+	local y = 66
+	if info.offline > 0 then
+		label(box, 0, y, 440, 26, `🛵 Ton livreur a gagné {Config.money(info.offline)}`, 18, WHITE, BODY, Enum.TextXAlignment.Center)
+		y += 36
+	end
+	if info.gift > 0 then
+		label(box, 0, y, 440, 26, `🎁 Cadeau du jour {info.streak} : {Config.money(info.gift)}`, 18, WHITE, BODY, Enum.TextXAlignment.Center)
+	end
+	local ok = make("TextButton", box, {
+		Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(200, 56), AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundColor3 = GREEN, BorderSizePixel = 0, Text = "Super !", TextSize = 24, Font = TITLE, TextColor3 = INK,
+	})
+	corner(ok, 16)
+	ok.Activated:Connect(function()
+		play(ping, 1.3)
+		box:Destroy()
+	end)
+end
+
 -- Nouveau billet débloqué ----------------------------------------------------
 local reveal: Frame? = nil
 local function celebrate(title: string, tier: number, subtitle: string)
@@ -296,7 +370,13 @@ local function celebrate(title: string, tier: number, subtitle: string)
 	local scale = make("UIScale", box, { Scale = 0.3 })
 	label(box, 0, 0, 620, 54, title, 46, GOLD, TITLE, Enum.TextXAlignment.Center)
 	local holder = make("Frame", box, { Position = UDim2.fromOffset(70, 74), Size = UDim2.fromOffset(480, 218), BackgroundTransparency = 1 })
-	BillArt.draw(holder, tier, 218)
+	local bill = BillArt.draw(holder, tier, 218)
+	revealHolos = BillArt.holograms(bill)
+	task.delay(1.5, function() -- petit passage sous la lumière bleue
+		if bill.Parent then
+			BillArt.setUV(bill, true)
+		end
+	end)
 	outline(holder, info.color, 6)
 	label(box, 0, 310, 620, 44, info.name, 36, WHITE, TITLE, Enum.TextXAlignment.Center)
 	label(box, 0, 356, 620, 26, subtitle, 18, MUTED, BODY, Enum.TextXAlignment.Center)
@@ -304,9 +384,10 @@ local function celebrate(title: string, tier: number, subtitle: string)
 	for i = 1, 4 do
 		task.delay(i * 0.11, play, ping, 0.8 + i * 0.2)
 	end
-	task.delay(3, function()
+	task.delay(3.4, function()
 		if reveal == r then
 			reveal = nil
+			revealHolos = {}
 		end
 		r:Destroy()
 	end)
@@ -340,12 +421,32 @@ end
 
 -- État reçu du serveur ---------------------------------------------------------
 type State = {
+	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, rush: number?,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
 local shownCash = 0
 local shownTier = 0
+local uvOn = false
+local cardHolos: { UIGradient } = {}
+local revealHolos: { UIGradient } = {}
+
+local function toggleUV()
+	uvOn = not uvOn
+	uvButton.BackgroundColor3 = if uvOn then rgb(150, 90, 255) else rgb(70, 80, 235)
+	local bill = billHolder:FindFirstChild("Bill")
+	if bill then
+		BillArt.setUV(bill, uvOn)
+	end
+	play(click, if uvOn then 1.5 else 1)
+end
+uvButton.Activated:Connect(toggleUV)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.G then
+		toggleUV()
+	end
+end)
 local warnedSave = false
 
 local function plotFrame(index: number): CFrame
@@ -378,7 +479,9 @@ local function render(s: State)
 
 	if tier ~= shownTier then
 		shownTier = tier
-		BillArt.draw(billHolder, tier, 106)
+		local bill = BillArt.draw(billHolder, tier, 106)
+		BillArt.setUV(bill, uvOn)
+		cardHolos = BillArt.holograms(bill)
 		cardStroke.Color = info.color
 	end
 	tierText.Text = info.name
@@ -386,12 +489,28 @@ local function render(s: State)
 	realismText.Text = if upcoming then `Réalisme {realism} %  (suivant : {upcoming.at} %)` else "Réalisme 100 %"
 	tween(realismFill, 0.3, { Size = UDim2.fromScale(realism / 100, 1) })
 	realismFill.BackgroundColor3 = info.color
-	valueText.Text = `{Config.money(value)} par billet` .. (if s.rebirths > 0 then `  (bonus x{s.rebirths + 1})` else "")
+	valueText.Text = `{Config.money(value)} par billet` .. (if s.rebirths > 0 then ` (x{s.rebirths + 1})` else "")
 	local auto = Config.deliveryRate(s.levels) * value
 	rateText.Text = if auto > 0 then `Livreur : {Config.money(auto)}/s` else `Caisse : {s.stock}/{capacity} billets`
 
-	bagText.Text = `🎒 Sac {s.bag}/{capacity}`
-	bagValue.Text = if s.bag > 0 then `vaut {Config.money(s.bag * value * Config.Buyers[best].mult)}` else ""
+	for i, row in ipairs(missionRows) do
+		local m = s.missions[i]
+		local info2 = Config.Missions[m.kind]
+		row.text.Text = `{info2.icon} {string.format(info2.text, Config.format(m.goal))}`
+		row.reward.Text = "+" .. Config.money(Config.missionReward(m, s.levels, s.rebirths))
+		tween(row.fill, 0.3, { Size = UDim2.fromScale(math.clamp(m.done / m.goal, 0, 1), 1) })
+	end
+
+	-- le meilleur prix possible, heure de pointe comprise
+	local bestMult = Config.Buyers[best].mult
+	local rush = s.rush
+	if rush and realism >= Config.Buyers[rush].min and Config.Buyers[rush].mult * Config.RUSH_MULT > bestMult then
+		best = rush
+		bestMult = Config.Buyers[rush].mult * Config.RUSH_MULT
+	end
+	local units = s.bag + s.gold * (Config.GOLD_VALUE - 1)
+	bagText.Text = `🎒 Sac {s.bag}/{capacity}` .. (if s.gold > 0 then `  ⭐{s.gold}` else "")
+	bagValue.Text = if s.bag > 0 then `vaut {Config.money(units * value * bestMult)}` else ""
 	tween(bagFill, 0.2, { Size = UDim2.fromScale(math.clamp(s.bag / capacity, 0, 1), 1) })
 
 	local heat = math.floor(s.heat)
@@ -400,13 +519,13 @@ local function render(s: State)
 	heatFill.BackgroundColor3 = if heat >= 70 then RED elseif heat >= 40 then rgb(240, 160, 60) else rgb(70, 160, 100)
 
 	local affordable = 0
-	for _, line in ipairs(Config.Lines) do
+	for _, line in ipairs(shopLines) do
 		local level = s.levels[line.id]
 		local cost = Config.cost(line.id, level)
-		if cost and s.cash >= cost then
+		if cost and s.cash >= cost and not Config.blockedBy(line.id, level, s.levels.base) then
 			affordable += 1
 		end
-		rows[line.id].update(level, s.cash)
+		rows[line.id].update(level, s.cash, s.levels.base)
 	end
 	badge.Visible = affordable > 0
 	badgeText.Text = tostring(affordable)
@@ -415,7 +534,7 @@ local function render(s: State)
 	local home = plotFrame(s.plot)
 	if s.raid then
 		raidTitle.Text = `POLICE ! {math.ceil(s.raid)} s`
-		goalText.Text = "Rentre dans ton entrepôt pour éviter l'amende"
+		goalText.Text = "Rentre dans ta base pour éviter l'amende"
 		pointTo((home * CFrame.new(0, 2, -20)).Position, RED)
 	elseif s.bag == 0 and s.tutorial < 2 then
 		goalText.Text = "1. Ramasse tes billets dans la caisse"
@@ -430,6 +549,12 @@ local function render(s: State)
 		pointTo(nil, GOLD)
 		if heat >= 70 then
 			goalText.Text = "Trop de suspicion ! Attends avant de revendre"
+		elseif rush and best == rush and s.bag > 0 then
+			goalText.Text = `🔥 {Config.Buyers[rush].name} paie double, vite !`
+			pointTo(buyerPosition(rush), rgb(255, 140, 40))
+		elseif Config.cost("base", s.levels.base) and s.cash >= Config.cost("base", s.levels.base) then
+			goalText.Text = `Agrandis ta base : {baseNames[s.levels.base + 2]} !`
+			pointTo((home * CFrame.new(-15, 2, -29)).Position, GOLD)
 		elseif s.bag >= capacity then
 			goalText.Text = `Sac plein, meilleur client : {Config.Buyers[best].name}`
 		elseif realism >= 100 then
@@ -467,6 +592,36 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		celebrate("NOUVEAU BILLET !", extra, "Tes billets valent plus cher")
 	elseif kind == "rebirth" then
 		celebrate("NOUVELLE IDENTITÉ !", 1, message)
+	elseif kind == "spark" then
+		local s = state
+		local model = s and plotsFolder:FindFirstChild("Entrepot" .. s.plot)
+		local station = model and model:FindFirstChild(message)
+		local base = station and station:FindFirstChild("Base")
+		if base then
+			spark(base.CFrame.Position + Vector3.new(0, 3, 0), Config.LineById[message].color)
+		end
+	elseif kind == "base" then
+		toggleShop(false)
+		floater(message, GOLD, 64)
+		toast(`Matériel débloqué jusqu'au niveau {extra}`, GREEN)
+		for i = 1, 4 do
+			task.delay(i * 0.11, play, ping, 0.7 + i * 0.2)
+		end
+		local s = state
+		if s then
+			spark((plotFrame(s.plot) * CFrame.new(0, 6, -20)).Position, GOLD)
+		end
+	elseif kind == "gold" then
+		floater("⭐ " .. message .. " ⭐", GOLD, 46)
+		play(ping, 1.8)
+	elseif kind == "mission" then
+		toast("🎯 " .. message, GOLD)
+		play(ping, 1.5)
+	elseif kind == "rush" then
+		toast(message, rgb(255, 140, 40))
+		play(ping, 1.1)
+	elseif kind == "welcome" then
+		welcome(extra)
 	elseif kind == "raid" then
 		toggleShop(false)
 	elseif kind == "escaped" then
@@ -492,7 +647,7 @@ local function fit()
 	shop.Size = UDim2.fromOffset(width, math.min(566, h - 80))
 	shopHint.Visible = width > 720
 	local columns = if width >= 850 then 2 else 1
-	grid.CellSize = if columns == 2 then UDim2.fromOffset(402, 114) else UDim2.new(1, -14, 0, 114)
+	grid.CellSize = if columns == 2 then UDim2.fromOffset(402, 90) else UDim2.new(1, -14, 0, 90)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
@@ -510,7 +665,7 @@ end
 -- Billets sur les convoyeurs ----------------------------------------------------
 local POOL = 6
 local VIEW_DISTANCE = 130
-type Belt = { model: Instance, cf: CFrame, tier: number, screenTier: number, bills: { any }, travel: number, shown: boolean }
+type Belt = { model: Instance, cf: CFrame, tier: number, screenTier: number, bills: { any }, travel: number, shown: boolean, holos: { UIGradient } }
 local belts: { Belt } = {}
 
 local function addPlot(model: Instance)
@@ -520,7 +675,7 @@ local function addPlot(model: Instance)
 		end
 	end
 	table.insert(belts, {
-		model = model, cf = model:GetAttribute("CF") or CFrame.new(), tier = 0, screenTier = 0, bills = {}, travel = 0, shown = false,
+		model = model, cf = model:GetAttribute("CF") or CFrame.new(), tier = 0, screenTier = 0, bills = {}, travel = 0, shown = false, holos = {},
 	})
 end
 
@@ -531,7 +686,7 @@ local function makeBills(belt: Belt)
 			Size = Vector3.new(3.3, 0.06, 1.5), Color = rgb(240, 236, 220),
 		})
 		local g = make("SurfaceGui", p, {
-			Face = Enum.NormalId.Top, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(440, 200), MaxDistance = 90,
+			Face = Enum.NormalId.Top, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, CanvasSize = Vector2.new(440, 200), MaxDistance = 90,
 		})
 		belt.bills[i] = { part = p, gui = g }
 	end
@@ -545,13 +700,20 @@ local function updateBelt(belt: Belt, dt: number)
 	end
 	if near and tier ~= belt.tier then
 		belt.tier = tier
+		belt.holos = {}
 		for _, bill in ipairs(belt.bills) do
-			BillArt.draw(bill.gui, tier, 200)
+			bill.art = BillArt.draw(bill.gui, tier, 200)
+			bill.uv = false
+			for _, g in ipairs(BillArt.holograms(bill.art)) do
+				table.insert(belt.holos, g)
+			end
 		end
 		local screen = belt.model:FindFirstChild("Screen")
 		local screenGui = screen and screen:FindFirstChild("BillGui")
 		if screenGui then
-			BillArt.draw(screenGui, tier, 228)
+			for _, g in ipairs(BillArt.holograms(BillArt.draw(screenGui, tier, 228))) do
+				table.insert(belt.holos, g)
+			end
 		end
 	end
 	local owned = belt.model:GetAttribute("Owner") ~= 0
@@ -565,6 +727,13 @@ local function updateBelt(belt: Belt, dt: number)
 			bill.part.CFrame = if show
 				then belt.cf * CFrame.new(0, 2.86, 10.5 - t * 19) * CFrame.Angles(0, (i % 3 - 1) * 0.08, 0)
 				else CFrame.new(0, -400, 0)
+			-- sous le portique bleu (z de 0 à -4), le billet révèle ses marques cachées
+			local z = 10.5 - t * 19
+			local uv = z < 0.4 and z > -4.4
+			if uv ~= bill.uv and bill.art then
+				bill.uv = uv
+				BillArt.setUV(bill.art, uv)
+			end
 		end
 	end
 	belt.shown = show
@@ -574,6 +743,15 @@ local coin = workspace:WaitForChild("Carte"):WaitForChild("Coin")
 local coinFrame = coin.CFrame
 local clock = 0
 local sirenAt = 0
+
+-- Fait glisser les couleurs des hologrammes
+local function shimmer(gradients: { UIGradient })
+	local offset = Vector2.new(math.sin(clock * 1.4) * 0.45, 0)
+	for i, g in ipairs(gradients) do
+		g.Offset = offset
+		g.Rotation = 45 + math.sin(clock * 0.8 + i) * 40
+	end
+end
 RunService.RenderStepped:Connect(function(dt: number)
 	clock += dt
 	local s = state
@@ -593,8 +771,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	coin.CFrame = CFrame.Angles(0, clock * 0.8, 0) * coinFrame
+	shimmer(cardHolos)
+	shimmer(revealHolos)
 	for _, belt in ipairs(belts) do
 		updateBelt(belt, dt)
+		if belt.shown then
+			shimmer(belt.holos)
+		end
 	end
 end)
 

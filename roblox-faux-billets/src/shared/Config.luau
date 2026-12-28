@@ -52,6 +52,14 @@ Config.Lines = {
 	},
 }
 
+-- Bases : chaque base autorise un niveau d'équipement plus haut. half = demi-largeur en studs.
+Config.Bases = {
+	{ name = "Garage", icon = "🚗", limit = 2, cost = 0, half = 22, height = 12 },
+	{ name = "Maison", icon = "🏠", limit = 3, cost = 15000, half = 25, height = 14 },
+	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 400000, half = 28, height = 16 },
+	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 6000000, half = 28, height = 18 },
+}
+
 Config.LineById = {}
 for _, line in ipairs(Config.Lines) do
 	Config.LineById[line.id] = line
@@ -91,6 +99,32 @@ Config.RAID_FINE = 0.15 -- part de l'argent perdue si attrapé
 Config.POLICE_SPEED = 25
 Config.WALK_SPEED = 20
 
+-- Billets en or : chance par billet ramassé ou dessiné, et valeur en billets normaux
+Config.GOLD_CHANCE = 0.02
+Config.GOLD_HAND_CHANCE = 0.05
+Config.GOLD_VALUE = 10
+
+-- Heure de pointe : un client paie double pendant un moment
+Config.RUSH_EVERY = 180
+Config.RUSH_TIME = 60
+Config.RUSH_MULT = 2
+
+-- Gains pendant l'absence : le livreur continue à 25 %, 4 heures au plus
+Config.OFFLINE_SHARE = 0.25
+Config.OFFLINE_MAX = 4 * 3600
+Config.DAILY_MAX = 7 -- le cadeau du jour grandit jusqu'au 7e jour de suite
+
+-- Missions : 3 en même temps, remplacées dès qu'elles sont finies
+Config.Missions = {
+	vendre = { icon = "💵", text = "Vends %s billets" },
+	dessiner = { icon = "✏️", text = "Dessine %s billets" },
+	ameliorer = { icon = "🔧", text = "Achète %s améliorations" },
+	gagner = { icon = "💰", text = "Gagne %s $" },
+	pointe = { icon = "🔥", text = "Vends à l'heure de pointe" },
+	semer = { icon = "🚓", text = "Sème la police" },
+}
+Config.FirstMissions = { "vendre", "dessiner", "ameliorer" }
+
 export type Levels = { [string]: number }
 
 function Config.newLevels(): Levels
@@ -98,6 +132,7 @@ function Config.newLevels(): Levels
 	for _, line in ipairs(Config.Lines) do
 		levels[line.id] = 0
 	end
+	levels.base = 0
 	return levels
 end
 
@@ -129,8 +164,24 @@ function Config.billValue(levels: Levels, rebirths: number): number
 	return math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
 end
 
+function Config.maxLevel(id: string): number
+	return if id == "base" then #Config.Bases - 1 else Config.MAX_LEVEL
+end
+
+-- La base actuelle bloque-t-elle le prochain niveau ? Renvoie la base à acheter.
+function Config.blockedBy(id: string, level: number, base: number): string?
+	if id == "base" or level >= Config.MAX_LEVEL or level < Config.Bases[base + 1].limit then
+		return nil
+	end
+	return Config.Bases[base + 2].name
+end
+
 -- Prix du prochain niveau, ou nil si déjà au maximum.
 function Config.cost(id: string, level: number): number?
+	if id == "base" then
+		local nextBase = Config.Bases[level + 2]
+		return if nextBase then nextBase.cost else nil
+	end
 	local line = Config.LineById[id]
 	if not line or level >= Config.MAX_LEVEL then
 		return nil
@@ -163,7 +214,9 @@ function Config.heatGain(buyer, levels: Levels, count: number): number
 end
 
 function Config.effect(id: string, level: number): string
-	if id == "stockage" then
+	if id == "base" then
+		return `Matériel jusqu'au niveau {Config.Bases[level + 1].limit}`
+	elseif id == "stockage" then
 		return `{Config.Capacity[level + 1]} billets max`
 	elseif id == "livreur" then
 		return `{math.round(level * Config.DELIVERY * 100)} % vendus tout seuls`
@@ -173,6 +226,32 @@ function Config.effect(id: string, level: number): string
 		return `{string.format("%.1f", 1 / Config.PrintInterval[level + 1])} billet/s, {level * 4} % réalisme`
 	end
 	return `{level * 4} % réalisme`
+end
+
+export type Mission = { kind: string, goal: number, done: number, reward: number }
+
+-- Une cargaison = un sac plein vendu au prix de base : sert à calibrer les récompenses.
+function Config.cargo(levels: Levels, rebirths: number): number
+	return Config.capacity(levels) * Config.billValue(levels, rebirths)
+end
+
+function Config.newMission(kind: string, levels: Levels, rebirths: number): Mission
+	local goal = 1
+	if kind == "vendre" then
+		goal = Config.capacity(levels) * 2
+	elseif kind == "dessiner" then
+		goal = 15
+	elseif kind == "ameliorer" then
+		goal = 3
+	elseif kind == "gagner" then
+		goal = Config.cargo(levels, rebirths) * 4
+	end
+	return { kind = kind, goal = goal, done = 0, reward = Config.cargo(levels, rebirths) }
+end
+
+-- Une vieille mission reste intéressante : la récompense suit la richesse du joueur.
+function Config.missionReward(m: Mission, levels: Levels, rebirths: number): number
+	return math.max(m.reward, Config.cargo(levels, rebirths))
 end
 
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi" }

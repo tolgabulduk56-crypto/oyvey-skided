@@ -7,9 +7,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local World = {}
 
 World.PLOTS = 6
+World.top = nil :: TextLabel?
 World.PLOT_RADIUS = 150
 World.BUYER_RADIUS = 66
-World.HALF_X = 28
 World.HALF_Z = 24
 
 local M = Enum.Material
@@ -285,7 +285,9 @@ export type Plot = {
 	cf: CFrame,
 	sign: TextLabel,
 	info: TextLabel,
-	stations: { [string]: { model: Model, gear: Model, cf: CFrame, prompt: ProximityPrompt, title: TextLabel, price: TextLabel } },
+	base: number, shell: Model, front: Part, screen: Part, infoPart: Part,
+	baseTitle: TextLabel, basePrice: TextLabel, basePrompt: ProximityPrompt,
+	stations: { [string]: { gear: Model, cf: CFrame, level: number, base: Part, anchor: Part, prompt: ProximityPrompt, title: TextLabel, price: TextLabel } },
 	handPrompt: ProximityPrompt,
 	crateLabel: TextLabel,
 	stack: Part,
@@ -294,14 +296,180 @@ export type Plot = {
 function World.setGear(plot: Plot, id: string, level: number)
 	local line = Config.LineById[id]
 	local s = plot.stations[id]
+	s.level = level
 	s.gear:ClearAllChildren()
 	gear[id](s.gear, s.cf, level, line.color)
 	local cost = Config.cost(id, level)
 	s.title.Text = `{line.icon} {line.names[level + 1]}`
-	s.price.Text = if cost then `Améliorer : {Config.money(cost)}` else "NIVEAU MAX"
-	s.price.TextColor3 = if cost then rgb(130, 240, 140) else rgb(255, 210, 80)
+	local blocked = Config.blockedBy(id, level, plot.base)
+	s.price.Text = if blocked then `🔒 {blocked} requise` elseif cost then `Améliorer : {Config.money(cost)}` else "NIVEAU MAX"
+	if blocked == "Entrepôt" then
+		s.price.Text = "🔒 Entrepôt requis"
+	end
+	s.price.TextColor3 = if blocked then rgb(255, 150, 130) elseif cost then rgb(130, 240, 140) else rgb(255, 210, 80)
 	s.prompt.ObjectText = if cost then `{line.names[level + 2]} ({Config.money(cost)})` else line.title
 	s.prompt.Enabled = cost ~= nil and plot.model:GetAttribute("Owner") ~= 0
+end
+
+local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material)
+	local w = Instance.new("WedgePart")
+	w.Anchored = true
+	w.Size = size
+	w.CFrame = cf
+	w.Color = color
+	w.Material = material
+	w.Parent = parent
+end
+
+-- Sol, quatre murs avec une entrée de 22 studs, et bordures
+local function walls(m: Instance, cf: CFrame, half: number, h: number, color: Color3, material: Enum.Material, floor: Color3, floorMaterial: Enum.Material, trim: Color3)
+	part(m, Vector3.new(half * 2, 1, 48), cf * CFrame.new(0, -0.4, 0), floor, floorMaterial, { Name = "Floor" })
+	part(m, Vector3.new(half * 2, h, 1), cf * CFrame.new(0, h / 2, 24), color, material)
+	local side = half - 11
+	for _, x in ipairs({ -1, 1 }) do
+		part(m, Vector3.new(1, h, 48), cf * CFrame.new(x * half, h / 2, 0), color, material)
+		part(m, Vector3.new(side, h, 1), cf * CFrame.new(x * (11 + side / 2), h / 2, -24), color, material)
+		part(m, Vector3.new(1.8, 1, 48), cf * CFrame.new(x * half, h + 0.4, 0), trim, M.Metal)
+	end
+	part(m, Vector3.new(half * 2 + 1.6, 1, 1.8), cf * CFrame.new(0, h + 0.4, 24), trim, M.Metal)
+end
+
+local function lamp(m: Instance, cf: CFrame, size: Vector3, color: Color3)
+	local l = part(m, size, cf, color, M.Neon)
+	local light = Instance.new("PointLight")
+	light.Range = 34
+	light.Brightness = 0.8
+	light.Color = color
+	light.Parent = l
+end
+
+local shells: { (Instance, CFrame, number, number) -> () } = {}
+
+-- Garage : tôle rouillée, porte enroulée, pneus et taches d'huile
+shells[1] = function(m, cf, half, h)
+	local rust = rgb(168, 122, 92)
+	walls(m, cf, half, h, rust, M.CorrodedMetal, rgb(140, 140, 142), M.Concrete, rgb(96, 84, 78))
+	cylinder(m, 1.2, 22, cf * CFrame.new(0, h - 1.6, -23), rgb(205, 208, 212), M.DiamondPlate, true)
+	for i, p in ipairs({ { -9, -16, 2.2 }, { 11, 3, 1.6 }, { -10, 4, 1.3 } }) do
+		cylinder(m, p[3], 0.05, cf * CFrame.new(p[1], 0.11 + i * 0.004, p[2]), rgb(58, 56, 58)).CanCollide = false
+	end
+	for i = 0, 2 do
+		cylinder(m, 1.5, 0.9, cf * CFrame.new(half - 3, 0.55 + i * 0.9, -21), rgb(32, 32, 36), M.Rubber)
+	end
+	part(m, Vector3.new(4, 0.3, 1.4), cf * CFrame.new(-half + 3, 6, 22.6), WOOD, M.WoodPlanks)
+	lamp(m, cf * CFrame.new(0, h - 0.8, 4), Vector3.new(6, 0.3, 0.6), rgb(255, 214, 150))
+	part(m, Vector3.new(half * 2, 0.6, 0.6), cf * CFrame.new(0, h - 0.3, 4), rgb(96, 84, 78), M.Metal)
+	part(m, Vector3.new(22, 0.3, 8), cf * CFrame.new(0, -0.1, -28), rgb(128, 128, 130), M.Concrete)
+end
+
+-- Maison : façade claire à pignon, fenêtres, parquet, tapis, jardin
+shells[2] = function(m, cf, half, h)
+	local cream, roof, white = rgb(240, 222, 188), rgb(172, 70, 56), rgb(250, 250, 250)
+	walls(m, cf, half, h, cream, M.SmoothPlastic, rgb(178, 128, 82), M.WoodPlanks, roof)
+	for _, x in ipairs({ -1, 1 }) do
+		wedge(m, Vector3.new(1, 11, half), cf * CFrame.new(x * half / 2, h + 5.5, -24) * CFrame.Angles(0, math.rad(-90 * x), 0), cream, M.SmoothPlastic)
+		local slope = math.atan2(11, half)
+		part(m, Vector3.new(half / math.cos(slope) + 2.4, 1, 3.4), cf * CFrame.new(x * (half / 2 + 0.6), h + 5.9, -24.2) * CFrame.Angles(0, 0, -x * slope), roof, M.Slate)
+		-- fenêtre de façade avec bac à fleurs
+		local wx = x * (11 + (half - 11) / 2)
+		part(m, Vector3.new(7, 5, 0.4), cf * CFrame.new(wx, 6, -24.6), white)
+		part(m, Vector3.new(6, 4, 0.5), cf * CFrame.new(wx, 6, -24.7), rgb(255, 232, 160), M.Neon)
+		part(m, Vector3.new(0.3, 4, 0.6), cf * CFrame.new(wx, 6, -24.8), white)
+		part(m, Vector3.new(7, 0.9, 1.4), cf * CFrame.new(wx, 3, -25.2), WOOD, M.Wood)
+		for i = -2, 2 do
+			part(m, Vector3.new(1, 1, 1), cf * CFrame.new(wx + i * 1.3, 3.8, -25.2), if i % 2 == 0 then rgb(240, 90, 120) else rgb(255, 210, 80), nil, { Shape = Enum.PartType.Ball })
+		end
+		-- fenêtres intérieures sur les côtés
+		for _, z in ipairs({ -9, 14 }) do
+			part(m, Vector3.new(1.3, 4.4, 5.4), cf * CFrame.new(x * half, 8.6, z), white)
+			part(m, Vector3.new(1.5, 3.6, 4.6), cf * CFrame.new(x * half, 8.6, z), rgb(170, 220, 245), M.Neon)
+		end
+		for i = 0, 3 do -- clôture
+			part(m, Vector3.new(0.7, 2.6, 0.4), cf * CFrame.new(x * (18.4 + i * 1.9), 1, -31), white)
+		end
+		part(m, Vector3.new(7.4, 0.4, 0.3), cf * CFrame.new(x * 21.2, 1.6, -31), white)
+	end
+	cylinder(m, 1.7, 0.3, cf * CFrame.new(0, h + 5.6, -24.6) * CFrame.Angles(0, math.rad(90), 0), rgb(255, 232, 160), M.Neon, true)
+	part(m, Vector3.new(4, 9, 4), cf * CFrame.new(half - 4, h + 4, 21), rgb(150, 82, 66), M.Brick)
+	part(m, Vector3.new(15, 0.05, 9), cf * CFrame.new(0, 0.12, -17), rgb(150, 50, 70), M.Fabric, { CanCollide = false })
+	part(m, Vector3.new(13.6, 0.05, 7.6), cf * CFrame.new(0, 0.15, -17), rgb(232, 196, 130), M.Fabric, { CanCollide = false })
+	for _, z in ipairs({ -8, 8 }) do
+		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), WOOD, M.Wood)
+		lamp(m, cf * CFrame.new(0, h - 1, z), Vector3.new(1.8, 1.8, 1.8), rgb(255, 226, 180))
+	end
+end
+
+-- Entrepôt : briques, poutres, marquage au sol
+shells[3] = function(m, cf, half, h)
+	local trim = rgb(64, 68, 82)
+	walls(m, cf, half, h, rgb(146, 88, 74), M.Brick, rgb(176, 178, 184), M.Concrete, trim)
+	for _, z in ipairs({ -8, 8 }) do
+		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), trim, M.Metal)
+		lamp(m, cf * CFrame.new(0, h - 0.4, z), Vector3.new(8, 0.3, 1), rgb(255, 226, 180))
+	end
+	for _, x in ipairs({ -8, 8 }) do
+		part(m, Vector3.new(0.5, 0.05, 40), cf * CFrame.new(x, 0.12, -3), rgb(250, 205, 70), nil, { CanCollide = false })
+	end
+	for i, p in ipairs({ { -18, -21 }, { -15.4, -21 }, { 18, -21 } }) do
+		part(m, Vector3.new(2.4, 2.4, 2.4), cf * CFrame.new(p[1], 1.3, p[2]) * CFrame.Angles(0, i * 0.2, 0), WOOD, M.WoodPlanks)
+	end
+end
+
+-- Base secrète : métal sombre, néons, radar et grille lumineuse
+shells[4] = function(m, cf, half, h)
+	local steel, cyan = rgb(44, 50, 68), rgb(70, 220, 255)
+	walls(m, cf, half, h, steel, M.DiamondPlate, rgb(34, 38, 52), M.Metal, rgb(28, 30, 42))
+	local flat = { CanCollide = false }
+	for _, x in ipairs({ -1, 1 }) do
+		for _, y in ipairs({ 1.2, h - 2 }) do
+			part(m, Vector3.new(0.3, 0.3, 46), cf * CFrame.new(x * (half - 0.6), y, 0), cyan, M.Neon)
+		end
+		part(m, Vector3.new(0.6, h, 0.6), cf * CFrame.new(x * 11, h / 2, -24.7), cyan, M.Neon)
+		part(m, Vector3.new(0.3, 0.05, 44), cf * CFrame.new(x * 8, 0.12, 0), cyan, M.Neon, flat)
+		cylinder(m, 1.6, h + 6, cf * CFrame.new(x * half, (h + 6) / 2, -24), rgb(28, 30, 42), M.Metal)
+		part(m, Vector3.new(2.2, 2.2, 2.2), cf * CFrame.new(x * half, h + 7, -24), rgb(255, 70, 90), M.Neon, { Shape = Enum.PartType.Ball })
+	end
+	for i = -2, 2 do
+		part(m, Vector3.new(half * 2 - 2, 0.05, 0.15), cf * CFrame.new(0, 0.115, i * 9), rgb(60, 110, 200), M.Neon, flat)
+	end
+	for _, z in ipairs({ -8, 8 }) do
+		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), rgb(28, 30, 42), M.Metal)
+		lamp(m, cf * CFrame.new(0, h - 0.4, z), Vector3.new(10, 0.3, 1), rgb(180, 225, 255))
+	end
+	-- antenne radar
+	local dish = cf * CFrame.new(half - 5, h + 4, 21)
+	cylinder(m, 0.5, 8, dish, METAL, M.Metal)
+	cylinder(m, 4, 0.6, dish * CFrame.new(0, 5, -0.6) * CFrame.Angles(math.rad(-50), 0, 0), rgb(225, 230, 240), M.Metal)
+	part(m, Vector3.new(1, 1, 1), dish * CFrame.new(0, 6.8, -2.8), rgb(255, 70, 90), M.Neon, { Shape = Enum.PartType.Ball })
+end
+
+-- Change le bâtiment et replace les machines contre ses murs
+function World.setBase(plot: Plot, level: number)
+	local info = Config.Bases[level + 1]
+	local h, half = info.height, info.half
+	plot.base = level
+	plot.shell:ClearAllChildren()
+	shells[level + 1](plot.shell, plot.cf, half, h)
+	part(plot.shell, Vector3.new(22, 0.06, 3), plot.cf * CFrame.new(0, 0.13, -22), rgb(80, 210, 120), M.Neon, { CanCollide = false, Transparency = 0.35 })
+	plot.front.Size = Vector3.new(math.min(half * 2, 44), 4.4, 1.4)
+	plot.front.CFrame = plot.cf * CFrame.new(0, h - (if level == 0 then -1.8 else 1), -24.6)
+	local sh = if level == 0 then 5.6 else 7
+	plot.screen.Size = Vector3.new(sh * 2.2, sh, 0.4)
+	plot.screen.CFrame = plot.cf * CFrame.new(-13, h - 0.6 - sh / 2, 23.2)
+	plot.infoPart.CFrame = plot.cf * CFrame.new(11, h - 1.6, 23.2)
+	local upcoming = Config.Bases[level + 2]
+	plot.baseTitle.Text = `{info.icon} {info.name}`
+	plot.basePrice.Text = if upcoming then `Agrandir en {upcoming.name} : {Config.money(upcoming.cost)}` else "BASE MAX"
+	plot.basePrompt.ObjectText = if upcoming then `{upcoming.name} ({Config.money(upcoming.cost)})` else info.name
+	plot.basePrompt.Enabled = upcoming ~= nil and plot.model:GetAttribute("Owner") ~= 0
+	for id, s in pairs(plot.stations) do
+		local spot = STATIONS[id]
+		local x = if math.abs(spot[1]) == 22 then math.sign(spot[1]) * (half - 6) else spot[1]
+		s.cf = plot.cf * CFrame.new(x, 0.1, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0)
+		s.base.CFrame = s.cf * CFrame.new(0, 0.02, 0)
+		s.anchor.CFrame = s.cf * CFrame.new(0, 3, -3.4)
+		World.setGear(plot, id, s.level)
+	end
 end
 
 function World.setStock(plot: Plot, stock: number, capacity: number)
@@ -313,7 +481,7 @@ function World.setStock(plot: Plot, stock: number, capacity: number)
 	plot.crateLabel.Text = if stock >= capacity then `PLEIN ! {stock}/{capacity}` else `{stock}/{capacity} billets`
 end
 
-local function buildPlot(root: Instance, index: number): Plot
+function World.makePlot(root: Instance, index: number): Plot
 	local angle = (index - 1) * math.pi * 2 / World.PLOTS
 	local pos = Vector3.new(math.sin(angle) * World.PLOT_RADIUS, 0, math.cos(angle) * World.PLOT_RADIUS)
 	local cf = CFrame.lookAt(pos, Vector3.new())
@@ -324,43 +492,22 @@ local function buildPlot(root: Instance, index: number): Plot
 	model:SetAttribute("Tier", 1)
 	model:SetAttribute("Running", false)
 	model:SetAttribute("CF", cf)
+	local shellModel = Instance.new("Model")
+	shellModel.Name = "Murs"
+	shellModel.Parent = model
 
-	local brick, trim = rgb(146, 88, 74), rgb(64, 68, 82)
-	part(model, Vector3.new(56, 1, 48), cf * CFrame.new(0, -0.4, 0), rgb(176, 178, 184), M.Concrete, { Name = "Floor" })
-	part(model, Vector3.new(56, 16, 1), cf * CFrame.new(0, 8, 24), brick, M.Brick)
-	part(model, Vector3.new(1, 16, 48), cf * CFrame.new(-28, 8, 0), brick, M.Brick)
-	part(model, Vector3.new(1, 16, 48), cf * CFrame.new(28, 8, 0), brick, M.Brick)
-	part(model, Vector3.new(17, 16, 1), cf * CFrame.new(-19.5, 8, -24), brick, M.Brick)
-	part(model, Vector3.new(17, 16, 1), cf * CFrame.new(19.5, 8, -24), brick, M.Brick)
-	part(model, Vector3.new(57.6, 1, 1.8), cf * CFrame.new(0, 16.4, 24), trim, M.Metal)
-	part(model, Vector3.new(1.8, 1, 48), cf * CFrame.new(-28, 16.4, 0), trim, M.Metal)
-	part(model, Vector3.new(1.8, 1, 48), cf * CFrame.new(28, 16.4, 0), trim, M.Metal)
-	for _, z in ipairs({ -8, 8 }) do -- poutres (pas de toit : la caméra voit l'intérieur)
-		part(model, Vector3.new(56, 0.8, 0.8), cf * CFrame.new(0, 16.2, z), trim, M.Metal)
-		local lamp = part(model, Vector3.new(8, 0.3, 1), cf * CFrame.new(0, 15.6, z), rgb(255, 236, 190), M.Neon)
-		local light = Instance.new("PointLight")
-		light.Range = 34
-		light.Brightness = 0.8
-		light.Color = rgb(255, 226, 180)
-		light.Parent = lamp
-	end
-	local front = part(model, Vector3.new(57.6, 7, 1.4), cf * CFrame.new(0, 14.4, -24.2), trim, M.Metal)
-	local signLabel = sign(front, "ENTREPÔT LIBRE", rgb(255, 220, 110), Enum.NormalId.Front)
-	-- marquage au sol
-	for _, x in ipairs({ -8, 8 }) do
-		part(model, Vector3.new(0.5, 0.05, 40), cf * CFrame.new(x, 0.12, -3), rgb(250, 205, 70), nil, { CanCollide = false })
-	end
-	part(model, Vector3.new(22, 0.06, 3), cf * CFrame.new(0, 0.13, -22), rgb(80, 210, 120), M.Neon, { CanCollide = false, Transparency = 0.35 })
-
+	local front = part(model, Vector3.new(44, 4.4, 1.4), cf * CFrame.new(0, 14.4, -24.6), rgb(64, 68, 82), M.Metal)
+	local signLabel = sign(front, "GARAGE LIBRE", rgb(255, 220, 110), Enum.NormalId.Front)
 	-- écran du fond avec le billet en cours
 	local screen = part(model, Vector3.new(17.6, 8, 0.4), cf * CFrame.new(-13, 11, 23.2), rgb(24, 26, 34), nil, { Name = "Screen" })
 	local screenGui = Instance.new("SurfaceGui")
 	screenGui.Name = "BillGui"
 	screenGui.Face = Enum.NormalId.Front
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.CanvasSize = Vector2.new(528, 240)
 	screenGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	screenGui.Parent = screen
-	local infoPart = part(model, Vector3.new(25, 3, 0.4), cf * CFrame.new(12, 13.4, 23.2), rgb(24, 26, 34))
+	local infoPart = part(model, Vector3.new(18, 2, 0.4), cf * CFrame.new(11, 13.4, 23.2), rgb(24, 26, 34))
 	local info = sign(infoPart, "", rgb(255, 255, 255), Enum.NormalId.Front)
 
 	-- convoyeur
@@ -371,6 +518,28 @@ local function buildPlot(root: Instance, index: number): Plot
 			part(model, Vector3.new(0.5, 2.4, 0.5), cf * CFrame.new(x, 1.2, z), METAL, M.Metal)
 		end
 	end
+
+	-- portique à lumière bleue : les billets révèlent leurs secrets en passant dessous
+	local blue = rgb(70, 90, 255)
+	for _, x in ipairs({ -3, 3 }) do
+		part(model, Vector3.new(0.6, 6.4, 0.8), cf * CFrame.new(x, 3.2, -2), DARK, M.Metal)
+	end
+	part(model, Vector3.new(6.6, 0.8, 5), cf * CFrame.new(0, 6.6, -2), DARK, M.Metal)
+	local tube = part(model, Vector3.new(4.6, 0.25, 4.2), cf * CFrame.new(0, 6.1, -2), rgb(110, 100, 255), M.Neon)
+	part(model, Vector3.new(4.4, 3.2, 4.4), cf * CFrame.new(0, 4.4, -2), blue, M.Neon, { Transparency = 0.86, CanCollide = false, CanQuery = false, CastShadow = false })
+	local uvLight = Instance.new("PointLight")
+	uvLight.Color = blue
+	uvLight.Range = 14
+	uvLight.Brightness = 3
+	uvLight.Parent = tube
+
+	-- panneau pour agrandir la base, à côté de l'entrée
+	local post = part(model, Vector3.new(0.6, 4, 0.6), cf * CFrame.new(-15, 1.8, -29), WOOD, M.Wood)
+	part(model, Vector3.new(5, 3, 0.5), cf * CFrame.new(-15, 4.6, -29), rgb(245, 190, 60), M.WoodPlanks)
+	local baseGui = billboard(post, 7, 11, 2.8, 90)
+	local baseTitle = billboardText(baseGui, "Title", 0, 0.5, "", rgb(255, 255, 255))
+	local basePrice = billboardText(baseGui, "Price", 0.5, 0.5, "", rgb(130, 240, 140))
+	local basePrompt = prompt(post, "Agrandir la base", "", 0.6, 10)
 
 	-- caisse de sortie
 	local crate = cf * World.CRATE
@@ -398,7 +567,8 @@ local function buildPlot(root: Instance, index: number): Plot
 	handPrompt.Enabled = false
 
 	local plot: Plot = {
-		index = index, model = model, cf = cf, sign = signLabel, info = info, stations = {},
+		index = index, model = model, cf = cf, base = 0, shell = shellModel, front = front, screen = screen, infoPart = infoPart,
+		baseTitle = baseTitle, basePrice = basePrice, basePrompt = basePrompt, sign = signLabel, info = info, stations = {},
 		handPrompt = handPrompt, crateLabel = crateLabel, stack = stack,
 	}
 	for _, line in ipairs(Config.Lines) do
@@ -414,20 +584,27 @@ local function buildPlot(root: Instance, index: number): Plot
 		local gui = billboard(base, if line.id == "presse" then 11 else 8.2, 10, 2.6, 60)
 		sm.Parent = model
 		plot.stations[line.id] = {
-			model = sm, gear = gm, cf = scf,
+			gear = gm, cf = scf, level = 0, base = base, anchor = anchor,
 			prompt = prompt(anchor, "Améliorer", line.title, 0.25, 9),
 			title = billboardText(gui, "Title", 0, 0.52, line.title, rgb(255, 255, 255)),
 			price = billboardText(gui, "Price", 0.52, 0.48, "", rgb(130, 240, 140)),
 		}
 	end
 	model.Parent = root
-	for _, line in ipairs(Config.Lines) do
-		World.setGear(plot, line.id, 0)
-	end
+	World.setBase(plot, 0)
 	return plot
 end
 
-local function buildBuyer(root: Instance, index: number, buyer): (ProximityPrompt, Vector3)
+export type Buyer = { prompt: ProximityPrompt, position: Vector3, label: TextLabel, beacon: Part }
+
+-- Colonne de lumière et prix doublé sur le client à l'heure de pointe
+function World.setRush(shop: Buyer, buyer, active: boolean)
+	shop.beacon.Transparency = if active then 0.55 else 1
+	shop.label.Text = if active then `🔥 paie x{buyer.mult * Config.RUSH_MULT} 🔥` else `paie x{buyer.mult}`
+	shop.label.TextColor3 = if active then rgb(255, 170, 60) else rgb(130, 240, 140)
+end
+
+local function buildBuyer(root: Instance, index: number, buyer): Buyer
 	local angle = (index - 0.5) * math.pi * 2 / World.PLOTS
 	local pos = Vector3.new(math.sin(angle) * World.BUYER_RADIUS, 0, math.cos(angle) * World.BUYER_RADIUS)
 	local cf = CFrame.lookAt(pos, Vector3.new())
@@ -456,11 +633,16 @@ local function buildBuyer(root: Instance, index: number, buyer): (ProximityPromp
 	local head = person(model, cf * CFrame.new(0, 0.1, -3.4), buyer.color, rgb(50, 54, 70))
 	local gui = billboard(head, 3, 11, 3.6, 130)
 	billboardText(gui, "Title", 0, 0.4, buyer.name, rgb(255, 255, 255))
-	billboardText(gui, "Mult", 0.4, 0.32, `paie x{buyer.mult}`, rgb(130, 240, 140))
+	local multLabel = billboardText(gui, "Mult", 0.4, 0.32, `paie x{buyer.mult}`, rgb(130, 240, 140))
+	local beacon = cylinder(model, 2, 90, cf * CFrame.new(0, 62, 8), rgb(255, 140, 40), M.Neon)
+	beacon.Name = "Beacon"
+	beacon.CanCollide = false
+	beacon.CanQuery = false
+	beacon.Transparency = 1
 	billboardText(gui, "Min", 0.72, 0.28, if buyer.min == 0 then "accepte tout" else `réalisme {buyer.min} % minimum`, rgb(255, 215, 120))
 	local p = prompt(head, "Vendre le sac", buyer.name, 0.4, 11)
 	model.Parent = root
-	return p, (cf * CFrame.new(0, 0, -5)).Position
+	return { prompt = p, position = (cf * CFrame.new(0, 0, -5)).Position, label = multLabel, beacon = beacon }
 end
 
 local function tree(root: Instance, x: number, z: number, s: number)
@@ -539,14 +721,28 @@ function World.build()
 
 	local buyers = {}
 	for i, buyer in ipairs(Config.Buyers) do
-		local p, pos = buildBuyer(root, i, buyer)
-		buyers[i] = { prompt = p, position = pos }
+		buyers[i] = buildBuyer(root, i, buyer)
 	end
+
+	-- tableau des plus riches, à côté de la fontaine
+	local boardCf = CFrame.lookAt(Vector3.new(27, 0, -6), Vector3.new(0, 0, 40))
+	local board = part(root, Vector3.new(16, 11, 0.8), boardCf * CFrame.new(0, 7.5, 0), rgb(28, 30, 44))
+	for _, x in ipairs({ -7, 7 }) do
+		part(root, Vector3.new(0.8, 3, 0.8), boardCf * CFrame.new(x, 1.5, 0), METAL, M.Metal)
+	end
+	part(root, Vector3.new(17, 0.8, 1.4), boardCf * CFrame.new(0, 13.2, 0), rgb(255, 200, 60), M.Metal)
+	local top = sign(board, "", rgb(255, 255, 255), Enum.NormalId.Front)
+	top.Name = "Top"
+	top.TextScaled = false
+	top.TextSize = 24
+	top.TextYAlignment = Enum.TextYAlignment.Top
+	World.top = top
+
 	local plotFolder = Instance.new("Folder")
 	plotFolder.Name = "Entrepots"
 	local plots: { Plot } = {}
 	for i = 1, World.PLOTS do
-		plots[i] = buildPlot(plotFolder, i)
+		plots[i] = World.makePlot(plotFolder, i)
 	end
 	plotFolder.Parent = workspace
 	root.Parent = workspace

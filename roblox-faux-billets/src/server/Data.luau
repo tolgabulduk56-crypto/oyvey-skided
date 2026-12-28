@@ -10,6 +10,11 @@ pcall(function()
 	store = DataStoreService:GetDataStore("FauxBillets_v1")
 end)
 
+local ranking: OrderedDataStore? = nil
+pcall(function()
+	ranking = DataStoreService:GetOrderedDataStore("FauxBillets_Top_v1")
+end)
+
 local function attempt(fn: () -> any): (boolean, any)
 	local ok, result = false, nil
 	for i = 1, RETRIES do
@@ -48,6 +53,27 @@ function Data.save(userId: number, data: { [string]: any }): boolean
 		warn("Sauvegarde impossible pour " .. userId .. " : " .. tostring(err))
 	end
 	return ok
+end
+
+function Data.rank(userId: number, total: number)
+	local r = ranking
+	if r and total > 0 then
+		pcall(function()
+			r:SetAsync(tostring(userId), math.floor(math.min(total, 9e15)))
+		end)
+	end
+end
+
+-- Les 10 plus riches : { { key = "id", value = total }, ... } ou nil si indisponible
+function Data.top(): { { key: string, value: number } }?
+	local r = ranking
+	if not r then
+		return nil
+	end
+	local ok, page = pcall(function()
+		return r:GetSortedAsync(false, 10):GetCurrentPage()
+	end)
+	return if ok then page else nil
 end
 
 return Data

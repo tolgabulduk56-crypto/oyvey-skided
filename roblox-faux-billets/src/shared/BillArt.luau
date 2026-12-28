@@ -6,6 +6,7 @@ local BillArt = {}
 BillArt.WIDTH = 440
 BillArt.HEIGHT = 200
 
+local TITLE_FONT = Enum.Font.FredokaOne
 local INK = Color3.fromRGB(40, 40, 48)
 
 local function rgb(r: number, g: number, b: number)
@@ -146,6 +147,163 @@ local function corners(parent: Instance, color: Color3, size: number, font: Enum
 	text(parent, "100", 392, 168, 80, 34, size, color, font)
 end
 
+-- Dégradé arc-en-ciel nommé "HoloGradient" : le client le fait bouger
+local function hologram(f: Instance, rot: number)
+	gradient(f, { rgb(255, 140, 190), rgb(255, 236, 140), rgb(140, 245, 200), rgb(130, 190, 255), rgb(225, 150, 255), rgb(255, 140, 190) }, rot)
+	local g = f:FindFirstChildOfClass("UIGradient")
+	if g then
+		g.Name = "HoloGradient"
+	end
+end
+
+local function crown(parent: Instance, x: number, y: number, size: number, color: Color3, z: number)
+	box(parent, x, y + size * 0.25, size, size * 0.3, color, z)
+	for i = -1, 1 do
+		local s = box(parent, x + i * size * 0.33, y, size * 0.3, size * 0.3, color, z)
+		s.Rotation = 45
+		round(box(parent, x + i * size * 0.33, y - size * 0.3, size * 0.14, size * 0.14, color, z), -1)
+	end
+end
+
+-- Petit palais à colonnes
+local function palace(parent: Instance, x: number, y: number, w: number, color: Color3, z: number)
+	box(parent, x, y + 16, w, 4, color, z)
+	box(parent, x, y + 12, w - 6, 3, color, z)
+	for i = 0, 6 do
+		box(parent, x - w / 2 + 8 + i * (w - 16) / 6, y + 1, 3, 20, color, z)
+	end
+	box(parent, x, y - 10, w - 4, 4, color, z)
+	for i = 1, 4 do -- fronton
+		box(parent, x, y - 11 - i * 3, w * (1 - i * 0.21), 3, color, z)
+	end
+	box(parent, x, y - 30, 1, 12, color, z)
+	box(parent, x + 4, y - 33, 8, 5, color, z)
+end
+
+local function tactile(parent: Instance, color: Color3)
+	for _, x in ipairs({ 17, 423 }) do
+		for i = -2, 2 do
+			box(parent, x, 100 + i * 9, 10, 3, color, 4).Rotation = -40
+		end
+	end
+end
+
+local function microtext(parent: Instance, color: Color3)
+	local line = string.rep("BLOXIE 100 ", 11)
+	text(parent, line, 220, 187, 400, 6, 5, color, Enum.Font.Code)
+	text(parent, line, 220, 13, 400, 6, 5, color, Enum.Font.Code)
+end
+
+-- Frise d'anneaux entrelacés tout autour
+local function frieze(parent: Instance, color: Color3)
+	for i = 0, 17 do
+		for _, y in ipairs({ 15, 185 }) do
+			ring(parent, 16 + i * 24, y, 30, 14, color, 1, 0.45, 1)
+		end
+	end
+	for i = 0, 6 do
+		for _, x in ipairs({ 15, 425 }) do
+			ring(parent, x, 28 + i * 24, 14, 30, color, 1, 0.45, 1)
+		end
+	end
+end
+
+-- Filigrane : portrait fantôme visible dans le papier
+local function watermark(parent: Instance, x: number, y: number, color: Color3)
+	local head = box(parent, x, y, 26, 26, color, 2)
+	round(head, 7)
+	head.BackgroundTransparency = 0.8
+	local body = box(parent, x, y + 22, 38, 14, color, 2)
+	round(body, 5)
+	body.BackgroundTransparency = 0.8
+	local hat = box(parent, x, y - 16, 26, 7, color, 2)
+	hat.BackgroundTransparency = 0.8
+end
+
+-- Pastille holographique : couronne et 100 sur fond arc-en-ciel
+local function patch(parent: Instance, x: number, y: number, size: number, detail: number)
+	local p = box(parent, x, y, size, size, rgb(255, 255, 255), 7)
+	round(p, -1)
+	stroke(p, rgb(235, 235, 245), 2)
+	hologram(p, 45)
+	if detail >= 2 then
+		for i = 1, 3 do
+			ring(parent, x, y, size - i * 6, size - i * 6, rgb(255, 255, 255), 1, 0.35, 8)
+		end
+	end
+	crown(parent, x, y - size * 0.06, size * 0.42, rgb(255, 255, 255), 9)
+	if detail >= 2 then
+		text(parent, "100", x, y + size * 0.27, size, 10, size * 0.24, rgb(70, 60, 110), Enum.Font.GothamBold, 0, 9)
+	end
+end
+
+-- Encre qui change de couleur selon l'angle
+local function shifting(label: TextLabel, a: Color3, b: Color3)
+	label.TextColor3 = rgb(255, 255, 255)
+	gradient(label, { a, b, a }, 25)
+	local g = label:FindFirstChildOfClass("UIGradient")
+	if g then
+		g.Name = "HoloGradient"
+	end
+end
+
+-- Lumière bleue ------------------------------------------------------------
+local GLOW = { rgb(80, 255, 170), rgb(255, 90, 200), rgb(90, 210, 255), rgb(255, 240, 90) }
+
+local function fibres(parent: Instance, count: number)
+	for i = 1, count do
+		local f = box(parent, 20 + (i * 97) % 400, 16 + (i * 61) % 168, 9 + i % 4 * 3, 2, GLOW[i % 4 + 1], 22)
+		f.Rotation = (i * 47) % 180
+	end
+end
+
+local function glowText(parent: Instance, str: string, x: number, y: number, size: number, color: Color3, rot: number?)
+	local halo = text(parent, str, x, y, 300, size + 10, size, color, TITLE_FONT, rot, 23)
+	halo.TextStrokeColor3 = color
+	halo.TextStrokeTransparency = 0.6
+end
+
+local function ultraviolet(c: Frame, tier: number)
+	local uv = box(c, 220, 100, 440, 200, rgb(20, 12, 84), 20)
+	uv.Name = "UV"
+	uv.BackgroundTransparency = if tier >= 5 then 0.14 else 0.3
+	uv.Visible = false
+	gradient(uv, { rgb(255, 255, 255), rgb(150, 130, 255), rgb(255, 255, 255) }, 30)
+	if tier <= 4 then -- les mauvais billets sont démasqués
+		glowText(uv, ({ "FAUX !", "TRÈS FAUX !", "PHOTOCOPIE !", "JOUET !" })[tier], 220, 100, if tier == 3 then 46 else 58, GLOW[2], -8)
+		return
+	end
+	fibres(uv, ({ 8, 16, 26, 40 })[tier - 4])
+	if tier == 5 then
+		glowText(uv, "HMM... ?", 220, 100, 50, GLOW[4], -5)
+		return
+	end
+	for i = 1, tier - 4 do
+		ring(uv, 220, 100, 70 + i * 26, 88 + i * 24, GLOW[i % 4 + 1], 2, 0.15, 22)
+	end
+	crown(uv, 220, 92, 52, GLOW[4], 24)
+	glowText(uv, "100", 92, 104, 58, GLOW[1])
+	if tier >= 7 then
+		palace(uv, 356, 74, 96, GLOW[3], 23)
+		glowText(uv, "BLOX", 356, 134, 34, GLOW[2])
+		for i = 0, 9 do
+			box(uv, 292, 12 + i * 20, 6, 12, if i % 2 == 0 then GLOW[1] else GLOW[4], 23)
+		end
+	end
+	if tier >= 8 then
+		for i = 0, 11 do -- rayons de soleil
+			local a = i * math.pi / 6
+			local ray = box(uv, 220 + math.cos(a) * 92, 100 + math.sin(a) * 78, 20, 3, GLOW[4], 22)
+			ray.Rotation = math.deg(a)
+		end
+		for i, p in ipairs({ { 36, 34 }, { 150, 30 }, { 40, 166 }, { 146, 168 }, { 408, 30 }, { 408, 170 }, { 300, 172 } }) do
+			text(uv, "★", p[1], p[2], 40, 40, 26, GLOW[i % 4 + 1], TITLE_FONT, i * 12, 23)
+		end
+		local seal = ring(uv, 92, 104, 118, 118, GLOW[3], 3, 0.1, 22)
+		hologram(seal:FindFirstChildOfClass("UIStroke") :: Instance, 0)
+	end
+end
+
 local draw: { (Frame) -> () } = {}
 
 draw[1] = function(c)
@@ -228,6 +386,11 @@ draw[5] = function(c)
 	text(c, "100", 92, 108, 130, 70, 58, main, Enum.Font.Garamond)
 	text(c, "BLOX", 350, 100, 130, 44, 38, main, Enum.Font.Garamond)
 	text(c, "N° 000001", 92, 168, 130, 18, 15, INK, Enum.Font.Code)
+	watermark(c, 350, 48, main)
+	local sticker = box(c, 146, 48, 32, 32, rgb(255, 255, 255), 5) -- autocollant posé de travers
+	sticker.Rotation = 9
+	gradient(sticker, { rgb(200, 205, 215), rgb(250, 250, 255), rgb(170, 178, 195) }, 40)
+	text(c, "★", 146, 48, 32, 32, 22, rgb(120, 126, 150), Enum.Font.GothamBold, 9, 6)
 end
 
 draw[6] = function(c)
@@ -243,6 +406,9 @@ draw[6] = function(c)
 	text(c, "BANQUE ROYALE DE BLOXIE", 220, 17, 280, 16, 14, main, Enum.Font.Garamond)
 	text(c, "100", 92, 104, 130, 70, 56, main, Enum.Font.Garamond)
 	text(c, "CENT BLOX", 350, 104, 130, 30, 24, main, Enum.Font.Garamond)
+	palace(c, 350, 58, 84, main, 3)
+	patch(c, 150, 46, 40, 1)
+	tactile(c, main)
 	text(c, "BX 4815162", 84, 170, 130, 18, 14, rgb(160, 40, 40), Enum.Font.Code)
 	text(c, "Le Trésorier", 352, 142, 120, 22, 18, INK, Enum.Font.IndieFlower, -4)
 end
@@ -263,6 +429,16 @@ draw[7] = function(c)
 	text(c, "BANQUE ROYALE DE BLOXIE", 220, 20, 280, 16, 14, main, Enum.Font.Garamond)
 	text(c, "100", 92, 104, 130, 70, 58, main, Enum.Font.Garamond)
 	text(c, "CENT BLOX", 358, 104, 120, 30, 22, main, Enum.Font.Garamond)
+	frieze(c, main)
+	microtext(c, main)
+	tactile(c, main)
+	palace(c, 356, 68, 86, main, 3)
+	patch(c, 150, 46, 44, 2)
+	watermark(c, 150, 142, main)
+	for i = 0, 7 do -- petits 100 gravés dans le fil
+		text(c, "100", 292, 14 + i * 25, 24, 8, 7, main, Enum.Font.GothamBold, 90, 8)
+	end
+	text(c, "BX 48151623 K", 380, 25, 90, 14, 11, rgb(160, 40, 40), Enum.Font.Code)
 	text(c, "BX 48151623 K", 90, 170, 130, 18, 14, rgb(160, 40, 40), Enum.Font.Code)
 	text(c, "Le Trésorier", 358, 142, 110, 22, 18, INK, Enum.Font.IndieFlower, -4)
 end
@@ -278,17 +454,31 @@ draw[8] = function(c)
 	stroke(box(c, 220, 100, 410, 170, pale, 0), main, 1)
 	portrait(c, 208, 100, main, rgb(255, 244, 218), 3)
 	local holo = box(c, 306, 100, 42, 200, rgb(255, 255, 255), 5)
-	gradient(holo, { rgb(255, 150, 190), rgb(255, 236, 140), rgb(140, 245, 200), rgb(130, 190, 255), rgb(220, 150, 255) }, 70)
+	hologram(holo, 70)
 	for i = 0, 4 do
-		local d = box(c, 306, 20 + i * 40, 20, 20, rgb(255, 255, 255), 6)
+		local d = box(c, 306, 20 + i * 40, 24, 24, rgb(255, 255, 255), 6)
 		d.Rotation = 45
 		d.BackgroundTransparency = 0.45
+		if i % 2 == 0 then
+			crown(c, 306, 19 + i * 40, 18, rgb(110, 80, 170), 7)
+		else
+			text(c, "100", 306, 20 + i * 40, 40, 14, 13, rgb(110, 80, 170), Enum.Font.GothamBold, 0, 7)
+		end
 	end
 	corners(c, main, 34, Enum.Font.Garamond)
 	text(c, "BANQUE ROYALE DE BLOXIE", 186, 20, 200, 16, 13, main, Enum.Font.Garamond)
-	text(c, "100", 88, 104, 130, 70, 60, main, Enum.Font.Garamond)
-	text(c, "CENT", 380, 84, 100, 28, 24, main, Enum.Font.Garamond)
-	text(c, "BLOX", 380, 110, 100, 28, 24, main, Enum.Font.Garamond)
+	frieze(c, gold)
+	microtext(c, main)
+	tactile(c, main)
+	palace(c, 380, 56, 78, main, 3)
+	patch(c, 148, 44, 46, 2)
+	watermark(c, 146, 142, main)
+	for i = 0, 7 do -- fil doré
+		box(c, 274, 14 + i * 25, 5, 14, gold, 6)
+	end
+	shifting(text(c, "100", 88, 104, 130, 70, 60, main, Enum.Font.Garamond), rgb(20, 130, 80), rgb(190, 110, 10))
+	text(c, "CENT", 380, 92, 100, 24, 22, main, Enum.Font.Garamond)
+	text(c, "BLOX", 380, 114, 100, 24, 22, main, Enum.Font.Garamond)
 	text(c, "BX 4815162342", 92, 172, 130, 16, 13, rgb(160, 40, 40), Enum.Font.Code)
 	text(c, "Le Trésorier", 380, 138, 96, 20, 16, INK, Enum.Font.IndieFlower, -4)
 end
@@ -310,8 +500,28 @@ function BillArt.draw(parent: Instance, tier: number, height: number): Frame
 	scale.Scale = height / BillArt.HEIGHT
 	scale.Parent = holder
 	draw[tier](holder)
+	ultraviolet(holder, tier)
 	holder.Parent = parent
 	return holder
+end
+
+-- Allume ou éteint la lumière bleue sur un billet déjà dessiné
+function BillArt.setUV(holder: Instance, on: boolean)
+	local uv = holder:FindFirstChild("UV")
+	if uv then
+		uv.Visible = on
+	end
+end
+
+-- Dégradés à animer (hologrammes, encre changeante)
+function BillArt.holograms(holder: Instance): { UIGradient }
+	local found = {}
+	for _, d in ipairs(holder:GetDescendants()) do
+		if d.Name == "HoloGradient" then
+			table.insert(found, d)
+		end
+	end
+	return found
 end
 
 return BillArt

@@ -130,15 +130,19 @@ roblox.implementMethod("Model", "PivotTo", function(m, cf)
 		end
 	end
 end)
-local toServer, toClient = {}, {}
+roblox.implementMethod("ParticleEmitter", "Emit", function() end)
+local toServer, toClient, seen = {}, {}, {}
 local me
 roblox.implementMethod("RemoteEvent", "FireServer", function(r, ...)
 	table.insert(toServer, r.Name)
 	signal(r, "OnServerEvent"):Fire(me, ...)
 end)
 roblox.implementMethod("RemoteEvent", "FireClient", function(r, player, ...)
-	toClient[r.Name] = { ... }
 	if player == me then
+		toClient[r.Name] = { ... }
+		if r.Name == "Notice" then
+			seen[(...)] = { ... }
+		end
 		signal(r, "OnClientEvent"):Fire(...)
 	end
 end)
@@ -168,6 +172,26 @@ end)
 roblox.implementMethod("DataStoreService", "GetDataStore", function()
 	return store
 end)
+local ranks = {}
+roblox.implementMethod("DataStoreService", "GetOrderedDataStore", function()
+	return {
+		SetAsync = function(_, k, v)
+			assert(v == math.floor(v), "le classement veut des entiers")
+			ranks[k] = v
+		end,
+		GetSortedAsync = function()
+			local page = {}
+			for k, v in ranks do
+				table.insert(page, { key = k, value = v })
+			end
+			table.sort(page, function(a, b) return a.value > b.value end)
+			return { GetCurrentPage = function() return page end }
+		end,
+	}
+end)
+roblox.implementMethod("Players", "GetNameFromUserIdAsync", function(_, id)
+	return "Joueur" .. id
+end)
 local Players = place:GetService("Players")
 local cam = Instance.new("Camera")
 cam.Parent = workspace
@@ -182,7 +206,7 @@ local function load(script)
 end
 env = {
 	game = place, workspace = workspace, task = task, Instance = fakeInstance, Enum = roblox.Enum,
-	os = { clock = function() return now end },
+	os = { clock = function() return now end, time = function() return 1800000000 + math.floor(now) end },
 	warn = function() end,
 	require = function(m)
 		if not cache[m] then
@@ -193,11 +217,13 @@ env = {
 	-- absent de Lune
 	TweenInfo = { new = function() return {} end },
 }
-for _, k in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "ColorSequence", "ColorSequenceKeypoint", "NumberSequence" } do
+for _, k in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "ColorSequence", "ColorSequenceKeypoint", "NumberSequence", "NumberRange" } do
 	env[k] = roblox[k]
 end
 
 local Config = env.require(place:GetService("ReplicatedStorage").Shared.Config)
+local goldChance = Config.GOLD_CHANCE
+Config.GOLD_CHANCE = 0 -- hasard coupé pour les vérifications exactes
 task.spawn(load(place:GetService("ServerScriptService").Main))
 local map = workspace.Entrepots
 
@@ -258,7 +284,7 @@ end
 -- Export pour l'aperçu visuel
 local function dump(inst)
 	local o = { class = inst.ClassName, name = inst.Name, kids = {} }
-	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants" } do
+	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants", "TextStrokeTransparency" } do
 		local ok, v = pcall(function() return (inst :: any)[k] end)
 		if ok and v ~= nil then
 			local t = roblox and typeof(v)
@@ -346,6 +372,53 @@ check(state().levels.papier == 1, "un voisin ne peut pas utiliser mes machines")
 leave(other)
 run(1)
 
+-- Le garage bloque le matériel au niveau 2
+check(Config.blockedBy("papier", 2, 0) == "Maison" and Config.blockedBy("papier", 1, 0) == nil, "la base limite le matériel")
+buyEvent:FireServer("base")
+run(0.3)
+check(state().levels.base == 0, "pas de maison sans argent")
+
+-- Missions, billets en or, heure de pointe
+local hand
+for _, d in plotOf(me):GetDescendants() do
+	if d.ClassName == "ProximityPrompt" and d.ActionText == "Dessiner un billet" then
+		hand = d
+	end
+end
+go(me, at(me, -13, 12))
+Config.GOLD_HAND_CHANCE = 0
+local cashBefore = state().cash
+for _ = 1, 15 do
+	signal(hand, "Triggered"):Fire(me)
+	run(0.4)
+end
+check(state().cash > cashBefore and seen.mission ~= nil, "une mission finie paie et est remplacée")
+check(#state().missions == 3 and state().missions[2].kind ~= "dessiner", "la nouvelle mission est différente")
+Config.GOLD_CHANCE = 1
+go(me, at(me, 0, -16))
+run(1)
+check(state().gold > 0 and seen.gold ~= nil, "les billets en or tombent")
+local s0 = state()
+local expected = (s0.bag + s0.gold * 9) * Config.billValue(s0.levels, 0)
+sellAt(me, 1)
+check(state().cash - s0.cash >= expected and state().gold == 0, "un billet en or vaut 10 billets")
+Config.GOLD_CHANCE = goldChance
+while not state().rush do
+	run(1)
+end
+local r = state().rush
+check(workspace.Carte["Client_" .. Config.Buyers[r].id].Beacon.Transparency < 1, "l'heure de pointe s'affiche")
+run(5)
+go(me, at(me, 0, -16))
+run(1)
+local snapState = state()
+sellAt(me, r)
+check(state().cash - snapState.cash >= snapState.bag * Config.billValue(snapState.levels, 0) * 2, "l'heure de pointe paie double")
+while state().rush do
+	run(1)
+end
+check(workspace.Carte["Client_" .. Config.Buyers[r].id].Beacon.Transparency == 1, "l'heure de pointe se termine")
+
 -- Joueur « normal » jusqu'à 100 % de réalisme : mesure la durée de la partie
 local start, trips, raids = now, 0, 0
 local milestones, seenTier = {}, 1
@@ -354,9 +427,14 @@ local function buyAll()
 		local best, bestCost
 		for _, line in Config.Lines do
 			local c = Config.cost(line.id, state().levels[line.id])
-			if c and (not bestCost or c < bestCost) then
+			if c and not Config.blockedBy(line.id, state().levels[line.id], state().levels.base) and (not bestCost or c < bestCost) then
 				best, bestCost = line.id, c
 			end
+		end
+		local nextBase = Config.cost("base", state().levels.base)
+		if nextBase and nextBase <= state().cash then
+			best, bestCost = "base", nextBase
+			table.insert(milestones, `[{Config.Bases[state().levels.base + 2].name} {math.round((now - start) / 60)} min]`)
 		end
 		if not best or bestCost > state().cash then
 			return
@@ -398,6 +476,7 @@ while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
 end
 print("      paliers : " .. table.concat(milestones, ", "))
 print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes`)
+check(state().levels.base == 3, "toutes les bases sont achetables")
 check(Config.realism(state().levels) == 100, "le 100 % est atteignable")
 
 -- Police : attrapé puis échappé
@@ -425,7 +504,7 @@ if gotRaid then
 	assert(force())
 	go(me, at(me, 0, 0))
 	run(0.5)
-	check(state().raid == nil and toClient.Notice[1] == "escaped", "rentrer à l'entrepôt sauve")
+	check(state().raid == nil and seen.escaped ~= nil, "rentrer à l'entrepôt sauve")
 end
 go(me, at(me, 0, -16))
 client(3)
@@ -444,6 +523,21 @@ if out then
 		f.Parent = belt
 	end
 	snap("billets", belt)
+	for _, f in belt:GetChildren() do
+		BillArt.setUV(f.Bill, true)
+	end
+	snap("billets_uv", belt)
+	-- une base de chaque niveau pour l'image
+	local World = env.require(place:GetService("ServerScriptService").World)
+	local copies = Instance.new("Folder")
+	for i = 1, 4 do
+		local p = World.makePlot(copies, i)
+		World.setBase(p, i - 1)
+		for _, line in Config.Lines do
+			World.setGear(p, line.id, Config.Bases[i].limit)
+		end
+	end
+	snap("bases", copies)
 	snap("monde", workspace)
 end
 
@@ -467,6 +561,21 @@ run(0.5)
 check(state().rebirths == 1 and state().cash < 100 and state().levels.presse == 0, "nouvelle identité")
 client(1)
 snap("hud_identite", gui)
+
+-- Retour le lendemain : cadeau et gains du livreur
+state().levels.livreur = 5
+leave(me)
+run(86400)
+seen = {}
+me = join(1)
+Players.LocalPlayer = me
+run(1)
+place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
+run(1)
+check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
+check(seen.welcome[3].streak == 2, "les jours de suite sont comptés")
+run(130)
+check(string.find(workspace.Carte:FindFirstChild("Top", true).Text, "Joueur1") ~= nil, "le classement affiche les plus riches")
 
 -- Panne du DataStore : ne doit rien écraser
 leave(me)
