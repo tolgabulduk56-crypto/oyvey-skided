@@ -30,7 +30,7 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Une mallette perdue tombe en ville toutes les 2 minutes : suis le rayon doré.
 - La peinture de ta base se change gratuitement dans l'atelier.
 - Chaque nouveau lieu coûte cher : maison 50 000 $, entrepôt 5 millions, base secrète 250 millions.
-- Difficulté : la presse tombe en panne (touche Q pour réparer), un client se lasse si tu lui vends
+- Difficulté : la presse tombe en panne (touche Q ou bouton orange pour appeler un réparateur, payant), un client se lasse si tu lui vends
   trop souvent, et chaque descente ajoute une étoile de recherche (suspicion et amende plus fortes).
 - Après chaque changement d'identité, le matériel coûte plus cher. Neuf rangs, jusqu'à Légende (30 identités).
 - Téléphone (bouton OFFRES ou touche T) : des contrebandiers proposent des contrats. Accepte,

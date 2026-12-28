@@ -669,9 +669,24 @@ local repairs = 0
 local function fix()
 	if state().broken then
 		repairs += 1
-		signal(plotOf(me):FindFirstChild("Reparer", true), "Triggered"):Fire(me)
-		run(0.3)
-		assert(not state().broken, "la réparation ne marche pas")
+		if repairs == 1 then
+			client(0.3)
+			snap("hud_panne", gui)
+			signal(plotOf(me):FindFirstChild("Reparer", true), "Triggered"):Fire(me)
+			run(0.3)
+			local cash = state().cash
+			buyEvent:FireServer("reparateur")
+			run(0.3)
+			check(state().broken and state().fixAt and state().cash >= cash, "le réparateur est appelé, payé une seule fois")
+			run(17)
+			check(state().broken and plotOf(me):FindFirstChild("Reparateur") ~= nil, "il est dans la base et travaille")
+			run(12)
+			check(not state().broken and not plotOf(me):FindFirstChild("Reparateur"), "presse réparée, il repart")
+		else
+			buyEvent:FireServer("reparateur")
+			run(23)
+			assert(not state().broken, "la réparation ne marche pas")
+		end
 	end
 end
 while Config.realism(state().levels) < 100 and now - start < 9 * 3600 do

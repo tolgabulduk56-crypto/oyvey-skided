@@ -154,6 +154,9 @@ Config.WANTED_TIME = 300 -- secondes pour perdre une étoile
 Config.BREAK_BASE = 1 -- pannes à partir de la maison
 Config.BREAK_MIN = 420 -- secondes de production entre deux pannes
 Config.BREAK_MAX = 780
+Config.FIXER_WAIT = 12 -- le réparateur arrive après ce délai
+Config.FIXER_WORK = 6 -- durée de la réparation
+Config.FIXER_PRICE = 0.15 -- son prix, en part d'un sac plein
 
 -- Rang affiché sur la base, selon le nombre d'identités
 Config.Ranks = {
@@ -450,6 +453,10 @@ end
 -- Billets par seconde vendus tout seuls.
 function Config.deliveryRate(levels: Levels): number
 	return levels.livreur * Config.DELIVERY / Config.interval(levels)
+end
+
+function Config.fixerPrice(levels: Levels, rebirths: number): number
+	return math.max(10, math.floor(Config.cargo(levels, rebirths) * Config.FIXER_PRICE))
 end
 
 function Config.lookout(levels: Levels): number

@@ -37,7 +37,7 @@ type Session = {
 	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
 	sheets: number, ink: number, orders: { Order }, layout: Config.Layout, passes: { [string]: boolean },
 	stats: { [string]: number }, trophies: { [string]: number }, codes: { string }, codeAt: number,
-	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, wear: number, breakAt: number,
+	talents: { [string]: number }, tired: { number }, tiredAt: number, wanted: number, wantedAt: number, broken: boolean, fixer: { time: number, wait: number, ready: number, model: Model? }?, wear: number, breakAt: number,
 	paint: number, paintAt: number,
 	play: number, playDay: number, gifts: number, riding: Model?,
 	wageAt: number, receipts: { string }, box: Part?,
@@ -81,7 +81,7 @@ end
 local function snapshot(s: Session)
 	local gift = Config.Gifts[s.gifts + 1]
 	return {
-		tired = s.tired, wanted = s.wanted, broken = s.broken,
+		tired = s.tired, wanted = s.wanted, broken = s.broken, fixAt = if s.broken and s.fixer then s.fixer.ready else nil,
 		paint = s.paint, stats = s.stats, trophies = s.trophies, night = night, riding = s.riding ~= nil,
 		giftAt = if gift then workspace:GetServerTimeNow() + math.max(0, gift.at * 60 - s.play) else nil,
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
@@ -304,6 +304,10 @@ local function buyBase(s: Session)
 	local info = Config.Bases[level + 2]
 	notice(s, "base", `{info.icon} {string.upper(info.name)} !`, info.limit)
 end
+
+-- définies plus bas, avec les pannes
+local callFixer: (Session) -> ()
+local stepFixer: (Session, number) -> ()
 
 -- Commandes et livraisons --------------------------------------------------------
 local function findOrder(s: Session, id: string): Order?
@@ -629,6 +633,9 @@ local function buy(s: Session, id: string)
 		return
 	elseif id == "peinture" then
 		repaint(s)
+		return
+	elseif id == "reparateur" then
+		callFixer(s)
 		return
 	elseif id == "cadeau" then
 		claimGift(s)
@@ -1006,6 +1013,9 @@ local function rebirth(s: Session)
 	s.printed, s.auto = 0, 0
 	s.wanted, s.broken, s.wear = 0, false, 0
 	World.setBroken(s.plot, false)
+	if s.fixer then
+		s.fixer.time = math.huge -- il repart au prochain passage
+	end
 	s.offers, s.deal = {}, nil
 	s.levels = Config.newLevels()
 	s.orders, s.layout = {}, {}
@@ -1059,22 +1069,68 @@ local function stepTrouble(s: Session)
 		s.broken = true
 		s.dirty = true
 		World.setBroken(s.plot, true)
-		notice(s, "broken", "⚠️ La presse est en panne ! Va la réparer")
+		notice(s, "broken", "⚠️ La presse est en panne ! Appelle un réparateur")
 	end
 end
 
-local function repair(s: Session)
-	if s.broken then
+local WALK = 4 -- secondes de marche entre la rue et la presse
+
+local function dismissFixer(s: Session)
+	if s.fixer then
+		if s.fixer.model then
+			s.fixer.model:Destroy()
+		end
+		s.fixer = nil
+	end
+end
+
+stepFixer = function(s: Session, dt: number)
+	local f = s.fixer
+	if not f then
+		return
+	end
+	f.time += dt
+	local t = f.time - f.wait
+	if t < 0 then
+		return
+	end
+	local model = f.model
+	if not model then
+		model = World.fixer(s.plot)
+		f.model = model
+	end
+	if t >= WALK + Config.FIXER_WORK and s.broken then
 		s.broken, s.wear, s.breakAt = false, 0, math.random(Config.BREAK_MIN, Config.BREAK_MAX)
-		s.dirty = true
 		World.setBroken(s.plot, false)
-		notice(s, "buy", "🔧 Presse réparée !")
+		s.dirty = true
+		notice(s, "buy", "🔧 La presse est réparée !")
 		notice(s, "spark", "presse")
 	end
+	local out = t - WALK - Config.FIXER_WORK
+	if out >= WALK then
+		dismissFixer(s)
+		return
+	end
+	World.moveFixer(s.plot, model :: Model, if out > 0 then 1 - out / WALK else math.min(1, t / WALK), out > 0, f.time)
+end
+
+callFixer = function(s: Session)
+	if not s.broken or s.fixer then
+		return
+	end
+	-- s'il manque de l'argent, il prend ce qu'il y a : on ne reste jamais bloqué
+	local price = math.min(s.cash, Config.fixerPrice(s.levels, s.rebirths))
+	s.cash -= price
+	local wait = Config.deliveryTime(Config.FIXER_WAIT, s.levels)
+	s.fixer = { time = 0, wait = wait, ready = workspace:GetServerTimeNow() + wait + WALK + Config.FIXER_WORK, model = nil }
+	s.plot.repairPrompt.Enabled = false
+	s.dirty = true
+	notice(s, "parcel", `🚐 Le réparateur arrive ({Config.money(price)})`)
 end
 
 local function step(s: Session, dt: number)
 	stepTrouble(s)
+	stepFixer(s, dt)
 	stepGifts(s, dt)
 	stepPhone(s)
 	stepOrders(s)
@@ -1418,6 +1474,7 @@ local function onLeave(player: Player)
 		s.raid.car:Destroy()
 		s.raid = nil
 	end
+	dismissFixer(s)
 	releasePlot(s.plot)
 	if not closing then
 		save(s)
@@ -1446,7 +1503,7 @@ for _, plot in ipairs(plots) do
 	plot.repairPrompt.Triggered:Connect(function(player)
 		local s = owner(player)
 		if s then
-			repair(s)
+			callFixer(s)
 		end
 	end)
 	plot.parcelPrompt.Triggered:Connect(function(player)

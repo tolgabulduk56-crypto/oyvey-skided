@@ -631,8 +631,34 @@ function World.setTeam(plot: Plot, levels: Config.Levels)
 	end
 end
 
+-- Réparateur : bleu de travail, casquette et caisse à outils
+function World.fixer(plot: Plot): Model
+	local m = Instance.new("Model")
+	m.Name = "Reparateur"
+	local cf = CFrame.new()
+	local head = person(m, cf, rgb(40, 90, 170), rgb(40, 90, 170))
+	part(m, Vector3.new(1.5, 0.4, 1.5), head.CFrame * CFrame.new(0, 0.7, 0), rgb(250, 130, 40))
+	part(m, Vector3.new(1.3, 0.15, 0.8), head.CFrame * CFrame.new(0, 0.6, -1), rgb(250, 130, 40))
+	part(m, Vector3.new(0.7, 1, 1.8), cf * CFrame.new(2, 1.6, 0), rgb(210, 50, 50), M.Metal)
+	billboardText(billboard(head, 1.9, 7, 1.1, 90), "Title", 0, 1, "🔧 Réparateur", rgb(255, 200, 120))
+	for _, d in ipairs(m:GetChildren()) do
+		(d :: Part).CanCollide = false
+	end
+	m.PrimaryPart = head
+	m.Parent = plot.model
+	return m
+end
+
+-- way : 0 dehors, 1 devant la presse. leaving : il repart
+function World.moveFixer(plot: Plot, m: Model, way: number, leaving: boolean, time: number)
+	local walking = way > 0 and way < 1
+	local step = if walking then math.abs(math.sin(time * 9)) * 0.25 else 0
+	local z = -36 + way * 43
+	m:PivotTo(plot.cf * CFrame.new(5.2, 4.7 + step, z) * CFrame.Angles(if way == 1 then -0.12 + math.sin(time * 10) * 0.08 else 0, if leaving then 0 else math.pi, 0))
+end
+
 function World.setBroken(plot: Plot, broken: boolean)
-	plot.repairPrompt.Enabled = broken
+	plot.repairPrompt.Enabled = broken and plot.model:GetAttribute("Owner") ~= 0
 	plot.smoke.Enabled = broken
 	plot.alarm.Transparency = if broken then 0 else 1
 end
@@ -760,7 +786,7 @@ function World.makePlot(root: Instance, index: number): Plot
 	smoke.Enabled = false
 	smoke.Parent = alarm
 	local repairAt = part(model, Vector3.new(1, 1, 1), cf * CFrame.new(5.5, 3, 8.4), rgb(255, 70, 60), nil, { Transparency = 1, CanCollide = false, CanQuery = false })
-	local repairPrompt = prompt(repairAt, "Réparer", "Presse en panne", 2, 12)
+	local repairPrompt = prompt(repairAt, "Appeler un réparateur", "Presse en panne", 0.3, 12)
 	repairPrompt.Name = "Reparer"
 	repairPrompt.KeyboardKeyCode = Enum.KeyCode.Q
 	repairPrompt.UIOffset = Vector2.new(0, -84)

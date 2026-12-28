@@ -207,7 +207,7 @@ end)
 type State = {
 	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
 	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	tired: { number }, wanted: number, broken: boolean, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
+	tired: { number }, wanted: number, broken: boolean, fixAt: number?, paint: number, stats: { [string]: number }, trophies: { [string]: number }, night: boolean, riding: boolean, giftAt: number?,
 	raid: number?, saving: boolean, plot: number, tutorial: number,
 }
 local state: State? = nil
@@ -691,6 +691,26 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- Panne : appeler le réparateur, de n'importe où en ville
+local fixerButton = make("TextButton", root, {
+	Position = UDim2.new(0.5, 0, 0, 146), Size = UDim2.fromOffset(360, 48), AnchorPoint = Vector2.new(0.5, 0),
+	BackgroundColor3 = rgb(255, 150, 70), BorderSizePixel = 0, Text = "", TextSize = 18, Font = TITLE, TextColor3 = INK, Visible = false,
+})
+corner(fixerButton, 16)
+chunky(fixerButton)
+local function callFixer()
+	if fixerButton.Visible then
+		play(click, 1.1)
+		remotes.Buy:FireServer("reparateur")
+	end
+end
+fixerButton.Activated:Connect(callFixer)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.Q then
+		callFixer()
+	end
+end)
+
 -- Alerte police ------------------------------------------------------------
 local raidLayer = make("Frame", root, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 10 })
 local raidEdges = {}
@@ -1119,6 +1139,7 @@ local function render(s: State)
 		carryingPrinter = carryingPrinter or (o.id == "imprimantes" and o.carried)
 	end
 	raidLayer.Visible = s.raid ~= nil
+	fixerButton.Visible = s.broken and not s.raid
 	local home = plotFrame(s.plot)
 	if s.raid then
 		raidTitle.Text = `POLICE ! {math.ceil(s.raid)} s`
@@ -1143,8 +1164,8 @@ local function render(s: State)
 			pointTo((home * CFrame.new(spot[1], 2, spot[2])).Position, GOLD)
 		end
 	elseif s.broken then
-		goalText.Text = "⚠️ Presse en panne ! Répare-la dans ta base"
-		pointTo((home * CFrame.new(5.5, 2, 8)).Position, RED)
+		goalText.Text = if s.fixAt then "🚐 Le réparateur s'occupe de ta presse" else "⚠️ Presse en panne ! Appelle un réparateur"
+		pointTo(nil, GOLD)
 	elseif parcels > 0 then
 		goalText.Text = "📦 Récupère ton colis devant ta base"
 		pointTo((home * CFrame.new(14.5, 2, -29)).Position, GOLD)
@@ -1498,6 +1519,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 				end
 			end
 			truckTime.Text = if soon < math.huge then "⏱ " .. clockText(soon) else "arrivé !"
+		end
+		if s.broken then
+			fixerButton.Text = if s.fixAt then `🚐 Réparé dans {clockText(s.fixAt)}` else `📞 Appeler un réparateur (Q) : {Config.money(Config.fixerPrice(s.levels, s.rebirths))}`
 		end
 		local giftLeft = if s.giftAt then s.giftAt - workspace:GetServerTimeNow() else nil
 		giftBadge.Visible = giftLeft ~= nil and giftLeft <= 0
