@@ -8,7 +8,6 @@ local World = {}
 
 World.PLOTS = 6
 World.top = nil :: TextLabel?
-World.HALF_Z = 24
 
 local M = Enum.Material
 local function rgb(r: number, g: number, b: number)
@@ -322,16 +321,17 @@ local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3,
 end
 
 -- Sol, quatre murs avec une entrée de 22 studs, et bordures
-local function walls(m: Instance, cf: CFrame, half: number, h: number, color: Color3, material: Enum.Material, floor: Color3, floorMaterial: Enum.Material, trim: Color3)
-	part(m, Vector3.new(half * 2, 1, 48), cf * CFrame.new(0, -0.4, 0), floor, floorMaterial, { Name = "Floor" })
-	part(m, Vector3.new(half * 2, h, 1), cf * CFrame.new(0, h / 2, 24), color, material)
+local function walls(m: Instance, cf: CFrame, half: number, back: number, h: number, color: Color3, material: Enum.Material, floor: Color3, floorMaterial: Enum.Material, trim: Color3)
+	local depth, mid = back + 24, (back - 24) / 2
+	part(m, Vector3.new(half * 2, 1, depth), cf * CFrame.new(0, -0.4, mid), floor, floorMaterial, { Name = "Floor" })
+	part(m, Vector3.new(half * 2, h, 1), cf * CFrame.new(0, h / 2, back), color, material)
 	local side = half - 11
 	for _, x in ipairs({ -1, 1 }) do
-		part(m, Vector3.new(1, h, 48), cf * CFrame.new(x * half, h / 2, 0), color, material)
+		part(m, Vector3.new(1, h, depth), cf * CFrame.new(x * half, h / 2, mid), color, material)
 		part(m, Vector3.new(side, h, 1), cf * CFrame.new(x * (11 + side / 2), h / 2, -24), color, material)
-		part(m, Vector3.new(1.8, 1, 48), cf * CFrame.new(x * half, h + 0.4, 0), trim, M.Metal)
+		part(m, Vector3.new(1.8, 1, depth), cf * CFrame.new(x * half, h + 0.4, mid), trim, M.Metal)
 	end
-	part(m, Vector3.new(half * 2 + 1.6, 1, 1.8), cf * CFrame.new(0, h + 0.4, 24), trim, M.Metal)
+	part(m, Vector3.new(half * 2 + 1.6, 1, 1.8), cf * CFrame.new(0, h + 0.4, back), trim, M.Metal)
 end
 
 local function lamp(m: Instance, cf: CFrame, size: Vector3, color: Color3)
@@ -343,12 +343,69 @@ local function lamp(m: Instance, cf: CFrame, size: Vector3, color: Color3)
 	light.Parent = l
 end
 
-local shells: { (Instance, CFrame, number, number) -> () } = {}
+local shells: { (Instance, CFrame, number, number, number) -> () } = {}
+
+-- Aménagement commun aux deux grandes bases : postes, étagères, bureau vitré, palettes, chariot
+local function hall(m: Instance, cf: CFrame, half: number, h: number, back: number, accent: Color3, metal: Color3)
+	local flat = { CanCollide = false }
+	for _, d in ipairs(Config.Desks) do -- emplacements des imprimeurs, marqués au sol
+		part(m, Vector3.new(9, 0.05, 9), cf * CFrame.new(d[1], 0.12, d[2]), accent, nil, flat)
+		part(m, Vector3.new(8.2, 0.05, 8.2), cf * CFrame.new(d[1], 0.14, d[2]), metal, M.Concrete, flat)
+	end
+	for _, x in ipairs({ -32, -20, 20, 32 }) do -- étagères contre le mur du fond
+		for _, px in ipairs({ -5, 5 }) do
+			part(m, Vector3.new(0.5, 14, 4), cf * CFrame.new(x + px, 7, back - 4), rgb(60, 100, 180), M.Metal)
+		end
+		for level = 0, 2 do
+			part(m, Vector3.new(10, 0.4, 4), cf * CFrame.new(x, 0.8 + level * 4.8, back - 4), rgb(240, 130, 50), M.Metal)
+			for i = -1, 1 do
+				if (level + i + x) % 4 ~= 1 then
+					part(m, Vector3.new(2.6, 2.4 + (i + level) % 2, 2.8), cf * CFrame.new(x + i * 3.1, 2.5 + level * 4.8, back - 4), if (i + level) % 2 == 0 then rgb(196, 150, 100) else rgb(140, 200, 130), M.Cardboard)
+				end
+			end
+		end
+	end
+	-- bureau du patron, vitré
+	part(m, Vector3.new(20, 0.4, 11), cf * CFrame.new(0, 0.25, back - 6.5), WOOD, M.WoodPlanks)
+	part(m, Vector3.new(20, 0.6, 11), cf * CFrame.new(0, 9, back - 6.5), metal, M.Metal)
+	for _, x in ipairs({ -1, 1 }) do
+		part(m, Vector3.new(0.3, 8.4, 11), cf * CFrame.new(x * 9.8, 4.6, back - 6.5), rgb(170, 220, 245), M.Glass, { Transparency = 0.6 })
+		part(m, Vector3.new(6.6, 8.4, 0.3), cf * CFrame.new(x * 6.6, 4.6, back - 12), rgb(170, 220, 245), M.Glass, { Transparency = 0.6 })
+	end
+	part(m, Vector3.new(7, 0.5, 3), cf * CFrame.new(0, 3, back - 5), rgb(110, 66, 40), M.Wood)
+	part(m, Vector3.new(6, 2.6, 2), cf * CFrame.new(0, 1.6, back - 5), rgb(90, 54, 34), M.Wood)
+	part(m, Vector3.new(2.6, 4.6, 0.7), cf * CFrame.new(0, 3, back - 2.4), rgb(40, 40, 48), M.Fabric)
+	-- palettes de billets et caisses le long des côtés
+	for _, side in ipairs({ -1, 1 }) do
+		for i, z in ipairs({ 26, 45, 63 }) do
+			local p = cf * CFrame.new(side * (half - 4), 0, z)
+			part(m, Vector3.new(5, 0.6, 5), p * CFrame.new(0, 0.3, 0), WOOD, M.WoodPlanks)
+			part(m, Vector3.new(4.4, 1.6 + i, 4.4), p * CFrame.new(0, 1.4 + i / 2, 0), rgb(140, 200, 130), M.Fabric)
+			part(m, Vector3.new(4.5, 1.65 + i, 0.8), p * CFrame.new(0, 1.4 + i / 2, 0), rgb(250, 246, 228), M.Fabric)
+		end
+	end
+	-- chariot élévateur
+	local f = cf * CFrame.new(-34, 0, -18)
+	part(m, Vector3.new(3.4, 2, 5), f * CFrame.new(0, 1.6, 0), rgb(250, 190, 50), M.Metal)
+	part(m, Vector3.new(3.4, 0.3, 3), f * CFrame.new(0, 6, 0.6), rgb(50, 52, 60), M.Metal)
+	for _, x in ipairs({ -1.4, 1.4 }) do
+		part(m, Vector3.new(0.3, 6.6, 0.3), f * CFrame.new(x, 3.6, -2.4), rgb(50, 52, 60), M.Metal)
+		part(m, Vector3.new(0.3, 3.4, 0.3), f * CFrame.new(x, 4.3, 1.8), rgb(50, 52, 60), M.Metal)
+		part(m, Vector3.new(0.5, 0.25, 3), f * CFrame.new(x * 0.6, 0.6, -4), METAL, M.Metal)
+		for _, z in ipairs({ -1.6, 1.6 }) do
+			cylinder(m, 0.8, 0.6, f * CFrame.new(x * 1.1, 0.8, z) * CFrame.Angles(0, 0, math.rad(90)), rgb(28, 28, 32), M.Rubber)
+		end
+	end
+	-- câbles qui tiennent les écrans au-dessus de la presse
+	for _, x in ipairs({ -19, -7, 5, 17 }) do
+		part(m, Vector3.new(0.2, h - 15, 0.2), cf * CFrame.new(x, (h + 15) / 2, 23.2), rgb(50, 52, 60), M.Metal)
+	end
+end
 
 -- Garage : tôle rouillée, porte enroulée, pneus et taches d'huile
-shells[1] = function(m, cf, half, h)
+shells[1] = function(m, cf, half, h, back)
 	local rust = rgb(168, 122, 92)
-	walls(m, cf, half, h, rust, M.CorrodedMetal, rgb(140, 140, 142), M.Concrete, rgb(96, 84, 78))
+	walls(m, cf, half, back, h, rust, M.CorrodedMetal, rgb(140, 140, 142), M.Concrete, rgb(96, 84, 78))
 	cylinder(m, 1.2, 22, cf * CFrame.new(0, h - 1.6, -23), rgb(205, 208, 212), M.DiamondPlate, true)
 	for i, p in ipairs({ { -9, -16, 2.2 }, { 11, 3, 1.6 }, { -10, 4, 1.3 } }) do
 		cylinder(m, p[3], 0.05, cf * CFrame.new(p[1], 0.11 + i * 0.004, p[2]), rgb(58, 56, 58)).CanCollide = false
@@ -363,9 +420,9 @@ shells[1] = function(m, cf, half, h)
 end
 
 -- Maison : façade claire à pignon, fenêtres, parquet, tapis, jardin
-shells[2] = function(m, cf, half, h)
+shells[2] = function(m, cf, half, h, back)
 	local cream, roof, white = rgb(240, 222, 188), rgb(172, 70, 56), rgb(250, 250, 250)
-	walls(m, cf, half, h, cream, M.SmoothPlastic, rgb(178, 128, 82), M.WoodPlanks, roof)
+	walls(m, cf, half, back, h, cream, M.SmoothPlastic, rgb(178, 128, 82), M.WoodPlanks, roof)
 	for _, x in ipairs({ -1, 1 }) do
 		wedge(m, Vector3.new(1, 11, half), cf * CFrame.new(x * half / 2, h + 5.5, -24) * CFrame.Angles(0, math.rad(-90 * x), 0), cream, M.SmoothPlastic)
 		local slope = math.atan2(11, half)
@@ -400,12 +457,32 @@ shells[2] = function(m, cf, half, h)
 end
 
 -- Entrepôt : briques, poutres, marquage au sol
-shells[3] = function(m, cf, half, h)
+shells[3] = function(m, cf, half, h, back)
 	local trim = rgb(64, 68, 82)
-	walls(m, cf, half, h, rgb(146, 88, 74), M.Brick, rgb(176, 178, 184), M.Concrete, trim)
-	for _, z in ipairs({ -8, 8 }) do
-		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), trim, M.Metal)
-		lamp(m, cf * CFrame.new(0, h - 0.4, z), Vector3.new(8, 0.3, 1), rgb(255, 226, 180))
+	walls(m, cf, half, back, h, rgb(146, 88, 74), M.Brick, rgb(176, 178, 184), M.Concrete, trim)
+	hall(m, cf, half, h, back, rgb(250, 205, 70), rgb(158, 160, 168))
+	for _, z in ipairs({ -8, 14, 36, 58 }) do
+		part(m, Vector3.new(half * 2, 1.2, 1.2), cf * CFrame.new(0, h + 0.2, z), trim, M.Metal)
+		for _, x in ipairs({ -22, 0, 22 }) do
+			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(8, 0.4, 1.4), rgb(255, 226, 180))
+		end
+		for _, x in ipairs({ -1, 1 }) do -- poteaux
+			part(m, Vector3.new(1.6, h, 1.6), cf * CFrame.new(x * (half - 0.8), h / 2, z), trim, M.Metal)
+		end
+	end
+	for _, x in ipairs({ -1, 1 }) do
+		-- portes de quai et hautes fenêtres en façade
+		part(m, Vector3.new(14, 11, 0.4), cf * CFrame.new(x * 28, 5.6, -24.6), rgb(214, 218, 224), M.DiamondPlate)
+		for i = 1, 4 do
+			part(m, Vector3.new(14, 0.25, 0.6), cf * CFrame.new(x * 28, i * 2.2, -24.7), rgb(150, 155, 165), M.Metal)
+		end
+		part(m, Vector3.new(15.4, 1, 1.6), cf * CFrame.new(x * 28, 11.6, -25), rgb(250, 205, 70), M.Metal)
+		for i = -1, 1 do
+			part(m, Vector3.new(6, 3.4, 0.5), cf * CFrame.new(x * 28 + i * 7.4, 18, -24.6), rgb(255, 232, 160), M.Neon)
+		end
+		part(m, Vector3.new(0.5, 0.05, 48), cf * CFrame.new(x * 5, 0.12, 44), rgb(250, 205, 70), nil, { CanCollide = false })
+		-- cheminées
+		cylinder(m, 1.8, 12, cf * CFrame.new(x * (half - 6), h + 6, back - 2), rgb(120, 72, 62), M.Brick)
 	end
 	for _, x in ipairs({ -8, 8 }) do
 		part(m, Vector3.new(0.5, 0.05, 40), cf * CFrame.new(x, 0.12, -3), rgb(250, 205, 70), nil, { CanCollide = false })
@@ -416,28 +493,31 @@ shells[3] = function(m, cf, half, h)
 end
 
 -- Base secrète : métal sombre, néons, radar et grille lumineuse
-shells[4] = function(m, cf, half, h)
+shells[4] = function(m, cf, half, h, back)
 	local steel, cyan = rgb(44, 50, 68), rgb(70, 220, 255)
-	walls(m, cf, half, h, steel, M.DiamondPlate, rgb(34, 38, 52), M.Metal, rgb(28, 30, 42))
+	walls(m, cf, half, back, h, steel, M.DiamondPlate, rgb(34, 38, 52), M.Metal, rgb(28, 30, 42))
 	local flat = { CanCollide = false }
 	for _, x in ipairs({ -1, 1 }) do
 		for _, y in ipairs({ 1.2, h - 2 }) do
-			part(m, Vector3.new(0.3, 0.3, 46), cf * CFrame.new(x * (half - 0.6), y, 0), cyan, M.Neon)
+			part(m, Vector3.new(0.3, 0.3, back + 22), cf * CFrame.new(x * (half - 0.6), y, (back - 24) / 2), cyan, M.Neon)
 		end
 		part(m, Vector3.new(0.6, h, 0.6), cf * CFrame.new(x * 11, h / 2, -24.7), cyan, M.Neon)
 		part(m, Vector3.new(0.3, 0.05, 44), cf * CFrame.new(x * 8, 0.12, 0), cyan, M.Neon, flat)
 		cylinder(m, 1.6, h + 6, cf * CFrame.new(x * half, (h + 6) / 2, -24), rgb(28, 30, 42), M.Metal)
 		part(m, Vector3.new(2.2, 2.2, 2.2), cf * CFrame.new(x * half, h + 7, -24), rgb(255, 70, 90), M.Neon, { Shape = Enum.PartType.Ball })
 	end
-	for i = -2, 2 do
+	hall(m, cf, half, h, back, cyan, rgb(40, 46, 64))
+	for i = -2, 8 do
 		part(m, Vector3.new(half * 2 - 2, 0.05, 0.15), cf * CFrame.new(0, 0.115, i * 9), rgb(60, 110, 200), M.Neon, flat)
 	end
-	for _, z in ipairs({ -8, 8 }) do
-		part(m, Vector3.new(half * 2, 0.8, 0.8), cf * CFrame.new(0, h + 0.2, z), rgb(28, 30, 42), M.Metal)
-		lamp(m, cf * CFrame.new(0, h - 0.4, z), Vector3.new(10, 0.3, 1), rgb(180, 225, 255))
+	for _, z in ipairs({ -8, 14, 36, 58 }) do
+		part(m, Vector3.new(half * 2, 1.2, 1.2), cf * CFrame.new(0, h + 0.2, z), rgb(28, 30, 42), M.Metal)
+		for _, x in ipairs({ -22, 0, 22 }) do
+			lamp(m, cf * CFrame.new(x, h - 1, z), Vector3.new(9, 0.4, 1.2), rgb(180, 225, 255))
+		end
 	end
 	-- antenne radar
-	local dish = cf * CFrame.new(half - 5, h + 4, 21)
+	local dish = cf * CFrame.new(half - 6, h + 4, back - 4)
 	cylinder(m, 0.5, 8, dish, METAL, M.Metal)
 	cylinder(m, 4, 0.6, dish * CFrame.new(0, 5, -0.6) * CFrame.Angles(math.rad(-50), 0, 0), rgb(225, 230, 240), M.Metal)
 	part(m, Vector3.new(1, 1, 1), dish * CFrame.new(0, 6.8, -2.8), rgb(255, 70, 90), M.Neon, { Shape = Enum.PartType.Ball })
@@ -449,11 +529,12 @@ function World.setBase(plot: Plot, level: number)
 	local h, half = info.height, info.half
 	plot.base = level
 	plot.shell:ClearAllChildren()
-	shells[level + 1](plot.shell, plot.cf, half, h)
+	shells[level + 1](plot.shell, plot.cf, half, h, info.back)
 	part(plot.shell, Vector3.new(22, 0.06, 3), plot.cf * CFrame.new(0, 0.13, -22), rgb(80, 210, 120), M.Neon, { CanCollide = false, Transparency = 0.35 })
 	plot.front.Size = Vector3.new(math.min(half * 2, 44), 4.4, 1.4)
 	plot.front.CFrame = plot.cf * CFrame.new(0, h - (if level == 0 then -1.8 else 1), -24.6)
 	local sh = if level == 0 then 5.6 else 7
+	h = math.min(h, 16) -- dans les grandes bases, les écrans pendent au-dessus de la presse
 	plot.screen.Size = Vector3.new(sh * 2.2, sh, 0.4)
 	plot.screen.CFrame = plot.cf * CFrame.new(-13, h - 0.6 - sh / 2, 23.2)
 	plot.infoPart.CFrame = plot.cf * CFrame.new(11, h - 1.6, 23.2)
@@ -518,9 +599,18 @@ function World.setTeam(plot: Plot, levels: Config.Levels)
 		billboardText(g, "Title", 0, 1, if strike then "💤 Pas payé !" else job, if strike then rgb(255, 140, 120) else rgb(255, 255, 255))
 		m.Parent = plot.team
 	end
-	for i = 1, levels.imprimeurs do
-		local side = if i % 2 == 1 then 1 else -1
-		worker(side * 5.4, if i <= 2 then 6 else 1.5, side * 90, rgb(60, 110, 190), "Imprimeur")
+	for i = 1, math.min(levels.imprimeurs, #Config.Desks) do
+		local d = Config.Desks[i]
+		local desk = plot.cf * CFrame.new(d[1], 0.1, d[2])
+		worker(d[1], d[2] + 2.6, 0, rgb(60, 110, 190), "Imprimeur")
+		-- sa petite presse, avec les billets qui sortent
+		part(plot.team, Vector3.new(7, 0.4, 3), desk * CFrame.new(0, 2.6, -0.6), WOOD, M.WoodPlanks)
+		for _, x in ipairs({ -3, 3 }) do
+			part(plot.team, Vector3.new(0.4, 2.4, 2.6), desk * CFrame.new(x, 1.3, -0.6), DARK, M.Metal)
+		end
+		part(plot.team, Vector3.new(3, 1.8, 2.4), desk * CFrame.new(-1.6, 3.7, -0.6), rgb(74, 144, 226), M.Metal)
+		part(plot.team, Vector3.new(0.4, 0.3, 0.2), desk * CFrame.new(-0.6, 4, -1.9), if strike then rgb(255, 90, 90) else rgb(90, 240, 130), M.Neon)
+		part(plot.team, Vector3.new(2, 0.9, 1.2), desk * CFrame.new(1.9, 3.2, -0.6), rgb(140, 200, 130), M.Fabric)
 	end
 	if levels.magasinier > 0 then
 		worker(9, -27, 0, rgb(80, 160, 100), "Magasinier")
@@ -903,8 +993,8 @@ local function buildCity(root: Instance)
 	part(root, Vector3.new(700, 4, 620), CFrame.new(0, -2.1, 0), rgb(112, 168, 92), M.Grass, { Name = "Ground" })
 	part(root, Vector3.new(560, 0.5, 208), CFrame.new(0, -0.25, 0), rgb(186, 184, 182), M.Pavement)
 	for _, s in ipairs({ -1, 1 }) do
-		part(root, Vector3.new(560, 0.5, 66), CFrame.new(0, -0.26, s * 137), rgb(124, 182, 98), M.Grass)
-		part(root, Vector3.new(560, 0.5, 40), CFrame.new(0, -0.25, s * 190), rgb(186, 184, 182), M.Pavement)
+		part(root, Vector3.new(560, 0.5, 126), CFrame.new(0, -0.26, s * 167), rgb(124, 182, 98), M.Grass)
+		part(root, Vector3.new(560, 0.5, 40), CFrame.new(0, -0.25, s * 250), rgb(186, 184, 182), M.Pavement)
 	end
 	for _, r in ipairs({ { 0, 24 }, { 90, 20 }, { -90, 20 } }) do
 		part(root, Vector3.new(540, 0.4, r[2]), CFrame.new(0, -0.15, r[1]), asphalt, M.Asphalt)
@@ -947,10 +1037,12 @@ local function buildCity(root: Instance)
 				cylinder(root, 0.8, 2.2, CFrame.new(x + 3, 1.1, s * 15), rgb(60, 110, 80), M.Metal) -- poubelle
 			end
 		end
-		for _, x in ipairs({ -124, -56, -34, 34, 56, 124 }) do
+		for _, x in ipairs({ -135, -45, 45, 135 }) do
 			tree(root, x, s * 118, 0.8)
-			tree(root, x, s * 148, 1)
-			part(root, Vector3.new(2, 2.4, 20), CFrame.new(x, 1.2, s * 133), rgb(84, 150, 80), M.Grass) -- haie
+			for _, z in ipairs({ 152, 178, 204 }) do
+				tree(root, x, s * z, 1)
+			end
+			part(root, Vector3.new(2, 2.4, 92), CFrame.new(x, 1.2, s * 169), rgb(84, 150, 80), M.Grass) -- haie
 		end
 		for i, x in ipairs({ -205, 205 }) do
 			neighbour(root, Config.facing(Vector3.new(x, 0, s * 132)), Color3.fromHSV(noise(i + s * 3), 0.3, 0.95))
@@ -979,16 +1071,16 @@ local function buildCity(root: Instance)
 		-- panorama : derrière les bases
 		for i = -5, 5 do
 			seed += 1
-			tower(root, i * 44, s * (190 + noise(seed) * 8), 34, 28, 55 + noise(seed + 20) * 85, seed, false)
+			tower(root, i * 44, s * (250 + noise(seed) * 8), 34, 28, 55 + noise(seed + 20) * 85, seed, false)
 		end
 		-- panorama : au bout de l'avenue
-		for i = -3, 3 do
+		for i = -5, 5 do
 			seed += 1
 			tower(root, s * (290 + noise(seed) * 8), i * 44, 28, 36, 60 + noise(seed + 20) * 90, seed, false)
 		end
 	end
 	-- limites invisibles
-	for _, w in ipairs({ { 274, 0, 1, 360 }, { -274, 0, 1, 360 }, { 0, 174, 550, 1 }, { 0, -174, 550, 1 } }) do
+	for _, w in ipairs({ { 274, 0, 1, 480 }, { -274, 0, 1, 480 }, { 0, 234, 550, 1 }, { 0, -234, 550, 1 } }) do
 		part(root, Vector3.new(w[3], 120, w[4]), CFrame.new(w[1], 60, w[2]), DARK, nil, { Transparency = 1, CanQuery = false })
 	end
 

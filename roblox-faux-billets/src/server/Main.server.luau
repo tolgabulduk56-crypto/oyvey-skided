@@ -69,7 +69,7 @@ local function inside(s: Session): boolean
 		return false
 	end
 	local p = s.plot.cf:PointToObjectSpace(root.CFrame.Position)
-	return math.abs(p.X) < Config.Bases[s.levels.base + 1].half and math.abs(p.Z) < World.HALF_Z
+	return Config.inBase(p, s.levels.base)
 end
 
 local function snapshot(s: Session)

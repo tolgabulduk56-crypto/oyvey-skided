@@ -351,7 +351,7 @@ end
 -- Export pour l'aperçu visuel
 local function dump(inst)
 	local o = { class = inst.ClassName, name = inst.Name, kids = {} }
-	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants", "TextStrokeTransparency" } do
+	for _, k in { "Position", "Size", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "Text", "TextSize", "TextWrapped", "TextColor3", "TextTransparency", "Font", "TextXAlignment", "Rotation", "CornerRadius", "Color", "Thickness", "Transparency", "Scale", "CellSize", "CellPadding", "AutomaticSize", "LayoutOrder", "Shape", "CFrame", "Material", "ClipsDescendants", "TextStrokeTransparency" } do
 		local ok, v = pcall(function() return (inst :: any)[k] end)
 		if ok and v ~= nil then
 			local t = roblox and typeof(v)
@@ -709,6 +709,10 @@ print("      paliers : " .. table.concat(milestones, ", "))
 print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes`)
 check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
 print(`      équipe : {state().levels.imprimeurs} imprimeurs, {state().levels.guetteurs} guetteurs, {state().levels.imprimantes} imprimantes`)
+go(me, at(me, 30, 60))
+client(0.3)
+check(Config.inBase(Vector3.new(30, 3, 60), 2) and not Config.inBase(Vector3.new(30, 3, 60), 1), "l'entrepôt est bien plus grand que la maison")
+check(Config.canPlace("imp1", { 34, 50, 0 }, 2, {}, 0) and not Config.canPlace("imp1", { 10, 36, 0 }, 2, {}, 0) and not Config.canPlace("imp1", { 20, 74, 0 }, 2, {}, 0), "le fond de l'entrepôt : place libre, postes et étagères réservés")
 check(state().levels.base == 3, "toutes les bases sont achetables")
 check(Config.realism(state().levels) == 100, "le 100 % est atteignable")
 
@@ -783,6 +787,11 @@ if out then
 	for i = 1, 4 do
 		local p = World.makePlot(copies, i)
 		World.setBase(p, i - 1)
+		if i >= 3 then
+			local full = Config.newLevels()
+			full.imprimeurs, full.magasinier, full.guetteurs = if i == 3 then 4 else 8, 1, 2
+			World.setTeam(p, full)
+		end
 		for _, line in Config.Lines do
 			World.setGear(p, line.id, Config.Bases[i].limit)
 		end

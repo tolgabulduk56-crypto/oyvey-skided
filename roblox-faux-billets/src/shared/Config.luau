@@ -52,12 +52,13 @@ Config.Lines = {
 	},
 }
 
--- Bases : chaque base autorise un niveau d'équipement plus haut. half = demi-largeur en studs.
+-- Bases : chaque base autorise un niveau d'équipement plus haut. half = demi-largeur en studs,
+-- back = profondeur derrière le centre (la façade est toujours à 24 studs devant).
 Config.Bases = {
-	{ name = "Garage", icon = "🚗", limit = 2, cost = 0, half = 22, height = 12 },
-	{ name = "Maison", icon = "🏠", limit = 3, cost = 15000, half = 25, height = 14 },
-	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 600000, half = 28, height = 16 },
-	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 12000000, half = 28, height = 18 },
+	{ name = "Garage", icon = "🚗", limit = 2, cost = 0, half = 22, back = 24, height = 12 },
+	{ name = "Maison", icon = "🏠", limit = 3, cost = 15000, half = 25, back = 24, height = 14 },
+	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 600000, half = 40, back = 80, height = 24 },
+	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 12000000, half = 40, back = 80, height = 26 },
 }
 
 -- Plan de la ville. L'avenue commerçante suit l'axe X (z = 0), les deux rues
@@ -131,14 +132,14 @@ end
 -- Achats en plusieurs exemplaires. limits = maximum selon la base (garage, maison, entrepôt, secrète)
 Config.Counters = {
 	imprimantes = { title = "Imprimante en plus", icon = "🖨️", limits = { 1, 2, 4, 6 }, base = 150, growth = 6 },
-	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 2, 4 }, base = 200000, growth = 2.5 },
+	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 4, 8 }, base = 120000, growth = 1.6 },
 	magasinier = { title = "Magasinier", icon = "📋", limits = { 0, 0, 1, 1 }, base = 150000, growth = 1 },
 	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
 }
 Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
-Config.WORKER_BONUS = 0.2 -- vitesse en plus par imprimeur
+Config.WORKER_BONUS = 0.1 -- vitesse en plus par imprimeur
 Config.LOOKOUT = 0.15 -- suspicion en moins par guetteur
-Config.WAGE = 0.02 -- salaire par employé et par minute, en part d'un sac plein
+Config.WAGE = 0.012 -- salaire par employé et par minute, en part d'un sac plein
 Config.WAGE_EVERY = 60
 
 -- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre
@@ -408,6 +409,15 @@ function Config.spotOf(layout: Layout, id: string, base: number): Spot
 	return { if math.abs(d[1]) == 22 then math.sign(d[1]) * wall else d[1], d[2], d[3] }
 end
 
+-- Le joueur (en coordonnées de la base) est-il à l'intérieur ?
+function Config.inBase(p: Vector3, base: number): boolean
+	local info = Config.Bases[base + 1]
+	return math.abs(p.X) < info.half and p.Z > -24 and p.Z < info.back
+end
+
+-- Postes de travail des imprimeurs, au fond du grand entrepôt (x, z)
+Config.Desks = { { -10, 36 }, { 10, 36 }, { -26, 36 }, { 26, 36 }, { -10, 54 }, { 10, 54 }, { -26, 54 }, { 26, 54 } }
+
 local function footprint(id: string, spot: Spot): (number, number, number, number)
 	local w, d = 8, 7
 	if Config.isPrinter(id) then
@@ -426,7 +436,7 @@ local RESERVED = { { 0, 0, 14, 48 }, { 0, -21.5, 22, 5 }, { -13, 17, 7, 5 } }
 
 function Config.canPlace(id: string, spot: Spot, base: number, layout: Layout, printers: number): boolean
 	local x, z, w, d = footprint(id, spot)
-	if math.abs(x) + w / 2 > Config.Bases[base + 1].half - 0.6 or math.abs(z) + d / 2 > 23.4 then
+	if math.abs(x) + w / 2 > Config.Bases[base + 1].half - 0.6 or z - d / 2 < -23.4 or z + d / 2 > Config.Bases[base + 1].back - 0.6 then
 		return false
 	end
 	local function hits(ox: number, oz: number, ow: number, od: number): boolean
@@ -434,6 +444,16 @@ function Config.canPlace(id: string, spot: Spot, base: number, layout: Layout, p
 	end
 	for _, zone in ipairs(RESERVED) do
 		if hits(zone[1], zone[2], zone[3], zone[4]) then
+			return false
+		end
+	end
+	if Config.Bases[base + 1].back > 24 then
+		for _, desk in ipairs(Config.Desks) do
+			if hits(desk[1], desk[2], 9, 9) then
+				return false
+			end
+		end
+		if hits(0, 73, 80, 13) then -- étagères et bureau du fond
 			return false
 		end
 	end
