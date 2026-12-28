@@ -264,17 +264,6 @@ gear.avocat = function(m, cf, level, color)
 	end
 end
 
--- Emplacement de chaque machine dans l'entrepôt (local : -Z = entrée, +Z = fond)
-local STATIONS: { [string]: { any } } = {
-	presse = { 0, 14, 0 },
-	papier = { -22, 8, -90 },
-	encre = { -22, -3, -90 },
-	livreur = { -22, -15, -90 },
-	gravure = { 22, 8, 90 },
-	hologramme = { 22, -3, 90 },
-	stockage = { 22, -15, 90 },
-	avocat = { 15, 18, 0 },
-}
 World.CRATE = CFrame.new(0, 0, -11)
 
 export type Plot = {
@@ -283,9 +272,11 @@ export type Plot = {
 	cf: CFrame,
 	sign: TextLabel,
 	info: TextLabel,
+	layout: Config.Layout, orders: { [string]: string }, onMove: ((Player, string) -> ())?,
+	printers: Folder, team: Folder, parcels: Part, parcelTape: Part, parcelGui: BillboardGui, parcelLabel: TextLabel, parcelPrompt: ProximityPrompt,
 	base: number, shell: Model, front: Part, screen: Part, infoPart: Part,
 	baseTitle: TextLabel, basePrice: TextLabel, basePrompt: ProximityPrompt,
-	stations: { [string]: { gear: Model, cf: CFrame, level: number, base: Part, anchor: Part, prompt: ProximityPrompt, title: TextLabel, price: TextLabel } },
+	stations: { [string]: { gear: Model, cf: CFrame, level: number, base: Part, anchor: Part, move: ProximityPrompt?, prompt: ProximityPrompt, title: TextLabel, price: TextLabel } },
 	handPrompt: ProximityPrompt,
 	crateLabel: TextLabel,
 	stack: Part,
@@ -300,13 +291,24 @@ function World.setGear(plot: Plot, id: string, level: number)
 	local cost = Config.cost(id, level)
 	s.title.Text = `{line.icon} {line.names[level + 1]}`
 	local blocked = Config.blockedBy(id, level, plot.base)
-	s.price.Text = if blocked then `🔒 {blocked} requise` elseif cost then `Améliorer : {Config.money(cost)}` else "NIVEAU MAX"
-	if blocked == "Entrepôt" then
-		s.price.Text = "🔒 Entrepôt requis"
+	local order = plot.orders[id]
+	if order then
+		s.price.Text = ({ route = "🚚 En livraison", pret = "📦 À récupérer dehors", porte = "🔧 Installe-la ici !" } :: any)[order]
+		s.price.TextColor3 = rgb(255, 215, 120)
+	elseif blocked then
+		s.price.Text = `🔒 {blocked} {if blocked == "Entrepôt" then "requis" else "requise"}`
+		s.price.TextColor3 = rgb(255, 150, 130)
+	else
+		s.price.Text = if cost then `Commander : {Config.money(cost)}` else "NIVEAU MAX"
+		s.price.TextColor3 = if cost then rgb(130, 240, 140) else rgb(255, 210, 80)
 	end
-	s.price.TextColor3 = if blocked then rgb(255, 150, 130) elseif cost then rgb(130, 240, 140) else rgb(255, 210, 80)
-	s.prompt.ObjectText = if cost then `{line.names[level + 2]} ({Config.money(cost)})` else line.title
-	s.prompt.Enabled = cost ~= nil and plot.model:GetAttribute("Owner") ~= 0
+	local owned = plot.model:GetAttribute("Owner") ~= 0
+	s.prompt.ActionText = if order == "porte" then "Installer" else "Commander"
+	s.prompt.ObjectText = if order == "porte" then line.names[level + 2] elseif cost then `{line.names[level + 2]} ({Config.money(cost)})` else line.title
+	s.prompt.Enabled = owned and cost ~= nil and (order == nil or order == "porte")
+	if s.move then
+		s.move.Enabled = owned
+	end
 end
 
 local function wedge(parent: Instance, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material)
@@ -460,14 +462,81 @@ function World.setBase(plot: Plot, level: number)
 	plot.basePrice.Text = if upcoming then `Agrandir en {upcoming.name} : {Config.money(upcoming.cost)}` else "BASE MAX"
 	plot.basePrompt.ObjectText = if upcoming then `{upcoming.name} ({Config.money(upcoming.cost)})` else info.name
 	plot.basePrompt.Enabled = upcoming ~= nil and plot.model:GetAttribute("Owner") ~= 0
-	for id, s in pairs(plot.stations) do
-		local spot = STATIONS[id]
-		local x = if math.abs(spot[1]) == 22 then math.sign(spot[1]) * (half - 6) else spot[1]
-		s.cf = plot.cf * CFrame.new(x, 0.1, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0)
-		s.base.CFrame = s.cf * CFrame.new(0, 0.02, 0)
-		s.anchor.CFrame = s.cf * CFrame.new(0, 3, -3.4)
-		World.setGear(plot, id, s.level)
+	for id in pairs(plot.stations) do
+		World.placeStation(plot, id)
 	end
+end
+
+local function spotFrame(plot: Plot, spot: Config.Spot): CFrame
+	return plot.cf * CFrame.new(spot[1], 0.1, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0)
+end
+
+function World.placeStation(plot: Plot, id: string)
+	local s = plot.stations[id]
+	s.cf = spotFrame(plot, Config.spotOf(plot.layout, id, plot.base))
+	s.base.CFrame = s.cf * CFrame.new(0, 0.02, 0)
+	s.anchor.CFrame = s.cf * CFrame.new(0, 3, -3.4)
+	World.setGear(plot, id, s.level)
+end
+
+-- Imprimantes d'appoint, posées où le joueur veut
+function World.setPrinters(plot: Plot, count: number)
+	plot.printers:ClearAllChildren()
+	for i = 1, count do
+		local spot = plot.layout["imp" .. i]
+		if spot then
+			local cf = spotFrame(plot, spot)
+			local m = Instance.new("Model")
+			m.Name = "imp" .. i
+			local body = part(m, Vector3.new(4.4, 2.4, 3.4), cf * CFrame.new(0, 1.2, 0), rgb(226, 228, 234))
+			part(m, Vector3.new(4.6, 0.3, 3.6), cf * CFrame.new(0, 2.5, 0), rgb(74, 144, 226))
+			part(m, Vector3.new(3.2, 0.2, 1.6), cf * CFrame.new(0, 1.1, -2.2), rgb(250, 246, 228))
+			part(m, Vector3.new(3.2, 1.6, 0.2), cf * CFrame.new(0, 3.3, 1.2) * CFrame.Angles(math.rad(-15), 0, 0), rgb(255, 255, 255))
+			part(m, Vector3.new(0.5, 0.3, 0.2), cf * CFrame.new(1.6, 2, -1.75), rgb(90, 240, 130), M.Neon)
+			local move = prompt(body, "Déplacer", "Imprimante", 0, 6)
+			move.KeyboardKeyCode = Enum.KeyCode.R
+			move.Triggered:Connect(function(player)
+				if plot.onMove then
+					plot.onMove(player, "imp" .. i)
+				end
+			end)
+			m.Parent = plot.printers
+		end
+	end
+end
+
+-- Employés visibles dans la base
+function World.setTeam(plot: Plot, levels: Config.Levels)
+	plot.team:ClearAllChildren()
+	local strike = levels.greve > 0
+	local function worker(x: number, z: number, look: number, shirt: Color3, job: string)
+		local m = Instance.new("Model")
+		m.Name = job
+		local head = person(m, plot.cf * CFrame.new(x, 0.1, z) * CFrame.Angles(0, math.rad(look), 0), shirt, rgb(50, 60, 90))
+		part(m, Vector3.new(1.5, 0.4, 1.5), head.CFrame * CFrame.new(0, 0.7, 0), if job == "Imprimeur" then rgb(250, 200, 60) else shirt)
+		local g = billboard(head, 1.7, 6, 1, 45)
+		billboardText(g, "Title", 0, 1, if strike then "💤 Pas payé !" else job, if strike then rgb(255, 140, 120) else rgb(255, 255, 255))
+		m.Parent = plot.team
+	end
+	for i = 1, levels.imprimeurs do
+		local side = if i % 2 == 1 then 1 else -1
+		worker(side * 5.4, if i <= 2 then 6 else 1.5, side * 90, rgb(60, 110, 190), "Imprimeur")
+	end
+	if levels.magasinier > 0 then
+		worker(9, -27, 0, rgb(80, 160, 100), "Magasinier")
+	end
+	for i = 1, levels.guetteurs do
+		worker(if i == 1 then -10 else 19, -28, 0, rgb(70, 60, 90), "Guetteur")
+	end
+end
+
+function World.setParcels(plot: Plot, count: number)
+	plot.parcels.Transparency = if count > 0 then 0 else 1
+	plot.parcels.CanCollide = count > 0
+	plot.parcelTape.Transparency = plot.parcels.Transparency
+	plot.parcelGui.Enabled = count > 0
+	plot.parcelLabel.Text = `📦 {count} colis`
+	plot.parcelPrompt.Enabled = count > 0 and plot.model:GetAttribute("Owner") ~= 0
 end
 
 function World.setStock(plot: Plot, stock: number, capacity: number)
@@ -537,6 +606,20 @@ function World.makePlot(root: Instance, index: number): Plot
 	local basePrice = billboardText(baseGui, "Price", 0.5, 0.5, "", rgb(130, 240, 140))
 	local basePrompt = prompt(post, "Agrandir la base", "", 0.6, 10)
 
+	-- zone de livraison devant la base
+	part(model, Vector3.new(7, 0.1, 6), cf * CFrame.new(14.5, 0.06, -29), rgb(250, 200, 60), nil, { CanCollide = false })
+	part(model, Vector3.new(6, 0.12, 5), cf * CFrame.new(14.5, 0.07, -29), rgb(90, 92, 100), M.Concrete, { CanCollide = false })
+	local parcels = part(model, Vector3.new(3.6, 3, 3), cf * CFrame.new(14.5, 1.6, -29), rgb(196, 150, 100), M.Cardboard, { Name = "Colis", Transparency = 1, CanCollide = false })
+	local tape = part(model, Vector3.new(3.65, 3.05, 0.5), cf * CFrame.new(14.5, 1.6, -29), rgb(230, 200, 140), nil, { Transparency = 1, CanCollide = false })
+	local parcelGui = billboard(parcels, 3, 8, 1.4, 120)
+	parcelGui.Enabled = false
+	local parcelLabel = billboardText(parcelGui, "Title", 0, 1, "", rgb(255, 215, 120))
+	local parcelPrompt = prompt(parcels, "Récupérer", "Colis", 0.2, 10)
+	parcelPrompt.Enabled = false
+	local printers, team = Instance.new("Folder"), Instance.new("Folder")
+	printers.Name, team.Name = "Imprimantes", "Equipe"
+	printers.Parent, team.Parent = model, model
+
 	-- caisse de sortie
 	local crate = cf * World.CRATE
 	part(model, Vector3.new(5.4, 0.4, 4.4), crate * CFrame.new(0, 0.3, 0), WOOD, M.WoodPlanks)
@@ -563,13 +646,14 @@ function World.makePlot(root: Instance, index: number): Plot
 	handPrompt.Enabled = false
 
 	local plot: Plot = {
-		index = index, model = model, cf = cf, base = 0, shell = shellModel, front = front, screen = screen, infoPart = infoPart,
+		index = index, model = model, cf = cf, base = 0, layout = {}, orders = {}, onMove = nil,
+		printers = printers, team = team, parcels = parcels, parcelTape = tape, parcelGui = parcelGui, parcelLabel = parcelLabel, parcelPrompt = parcelPrompt,
+		shell = shellModel, front = front, screen = screen, infoPart = infoPart,
 		baseTitle = baseTitle, basePrice = basePrice, basePrompt = basePrompt, sign = signLabel, info = info, stations = {},
 		handPrompt = handPrompt, crateLabel = crateLabel, stack = stack,
 	}
 	for _, line in ipairs(Config.Lines) do
-		local spot = STATIONS[line.id]
-		local scf = cf * CFrame.new(spot[1], 0.1, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0)
+		local scf = cf
 		local sm = Instance.new("Model")
 		sm.Name = line.id
 		local base = part(sm, Vector3.new(8, 0.2, 7), scf * CFrame.new(0, 0.02, 0), line.color, nil, { Name = "Base" })
@@ -579,9 +663,24 @@ function World.makePlot(root: Instance, index: number): Plot
 		local anchor = part(sm, Vector3.new(1, 1, 1), scf * CFrame.new(0, 3, -3.4), line.color, nil, { Name = "Anchor", Transparency = 1, CanCollide = false, CanQuery = false })
 		local gui = billboard(base, if line.id == "presse" then 11 else 8.2, 10, 2.6, 60)
 		sm.Parent = model
+		-- la presse reste au bout du tapis, tout le reste se déplace
+		local move: ProximityPrompt? = nil
+		if line.id ~= "presse" then
+			local mp = prompt(anchor, "Déplacer", line.title, 0, 7)
+			mp.Name = "Deplacer"
+			mp.KeyboardKeyCode = Enum.KeyCode.R
+			mp.UIOffset = Vector2.new(0, 84)
+			mp.Enabled = false
+			mp.Triggered:Connect(function(player)
+				if plot.onMove then
+					plot.onMove(player, line.id)
+				end
+			end)
+			move = mp
+		end
 		plot.stations[line.id] = {
 			gear = gm, cf = scf, level = 0, base = base, anchor = anchor,
-			prompt = prompt(anchor, "Améliorer", line.title, 0.25, 9),
+			prompt = prompt(anchor, "Commander", line.title, 0.25, 9), move = move,
 			title = billboardText(gui, "Title", 0, 0.52, line.title, rgb(255, 255, 255)),
 			price = billboardText(gui, "Price", 0.52, 0.48, "", rgb(130, 240, 140)),
 		}

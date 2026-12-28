@@ -88,11 +88,38 @@ event("GuiButton", "Activated")
 event("UserInputService", "InputBegan")
 event("RunService", "RenderStepped")
 event("Instance", "ChildAdded")
+event("Instance", "DescendantAdded")
+event("MarketplaceService", "PromptGamePassPurchaseFinished")
+local receiptHandler
+roblox.implementProperty("MarketplaceService", "ProcessReceipt", function()
+	return receiptHandler
+end, function(_, f)
+	receiptHandler = f
+end)
+local inStudio = false
+roblox.implementMethod("RunService", "IsStudio", function()
+	return inStudio
+end)
+local ownedPass = {}
+roblox.implementMethod("MarketplaceService", "UserOwnsGamePassAsync", function(_, _, id)
+	return ownedPass[id] == true
+end)
+roblox.implementMethod("MarketplaceService", "GetProductInfo", function()
+	return { PriceInRobux = 99 }
+end)
 roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(i, p)
 	return signal(i, "changed_" .. p)
 end)
 roblox.implementMethod("Instance", "WaitForChild", function(i, n)
 	return assert(i:FindFirstChild(n), "WaitForChild sans fin : " .. n)
+end)
+roblox.implementMethod("Players", "GetPlayerByUserId", function(i, id)
+	for _, p in i:GetChildren() do
+		if p.UserId == id then
+			return p
+		end
+	end
+	return nil
 end)
 roblox.implementMethod("Players", "GetPlayers", function(i)
 	return i:GetChildren()
@@ -283,6 +310,44 @@ local function check(ok, name)
 	end
 end
 
+-- Attend les livraisons, ramasse, installe, pose les imprimantes
+local function fetch()
+	for _ = 1, 60 do
+		local waiting = false
+		for _, o in state().orders do
+			waiting = waiting or not o.ready
+		end
+		if not waiting then
+			break
+		end
+		run(1)
+	end
+	local plot = plotOf(me)
+	go(me, plot.Colis.CFrame.Position)
+	run(0.2)
+	signal(plot.Colis.ProximityPrompt, "Triggered"):Fire(me)
+	run(0.3)
+	go(me, at(me, 5, 0))
+	for _, o in table.clone(state().orders) do
+		if o.id == "imprimantes" then
+			local s = state()
+			local done = false
+			for z = 22, -22, -1 do
+				for _, x in { 10, -10, 9, -9, 11, -11 } do
+					if not done and Config.canPlace("imp" .. (s.levels.imprimantes + 1), { x, z, 0 }, s.levels.base, s.layout, s.levels.imprimantes) then
+						done = true
+						place:GetService("ReplicatedStorage").Remotes.Place:FireServer("nouvelle", x, z, 0)
+					end
+				end
+			end
+			assert(done, "aucune place pour l'imprimante")
+		elseif o.carried then
+			signal(plot[o.id].Anchor.ProximityPrompt, "Triggered"):Fire(me)
+		end
+	end
+	run(0.3)
+end
+
 -- Export pour l'aperçu visuel
 local function dump(inst)
 	local o = { class = inst.ClassName, name = inst.Name, kids = {} }
@@ -358,12 +423,18 @@ check(state().cash == 100 and state().bag == 0, "Kévin achète 20 billets pour 
 local buyEvent = place:GetService("ReplicatedStorage").Remotes.Buy
 buyEvent:FireServer("papier")
 run(0.3)
-check(state().cash == 60 and state().levels.papier == 1, "acheter du papier")
-for _, bad in { "nimporte", 12, {}, "gravure" } do
+check(state().cash == 60 and state().levels.papier == 0 and #state().orders == 1, "commander du papier")
+buyEvent:FireServer("papier")
+run(0.3)
+check(state().cash == 60 and #state().orders == 1, "pas de double commande")
+client(0.3)
+fetch()
+check(state().levels.papier == 1 and #state().orders == 0, "livraison, ramassage et installation")
+for _, bad in { "nimporte", 12, {}, "gravure", "imprimeurs", "robux:passVip", "greve", "passVip" } do
 	buyEvent:FireServer(bad)
 end
 run(0.3)
-check(state().cash == 60, "achats invalides ou trop chers refusés")
+check(state().cash == 60 and state().levels.passVip == 0, "achats invalides ou trop chers refusés")
 
 -- Un autre joueur ne peut rien faire chez moi
 local other = join(2)
@@ -379,6 +450,57 @@ check(Config.blockedBy("papier", 2, 0) == "Maison" and Config.blockedBy("papier"
 buyEvent:FireServer("base")
 run(0.3)
 check(state().levels.base == 0, "pas de maison sans argent")
+
+-- Fournitures : sans feuilles la presse s'arrête, un paquet la relance
+while state().sheets > 0 do
+	go(me, at(me, 0, -16))
+	if state().bag >= 20 then
+		sellAt(me, 1)
+	end
+	run(1)
+end
+sellAt(me, 1)
+local stuck = state().stock
+run(10)
+check(state().stock == stuck and state().sheets == 0, "plus de feuilles : la presse s'arrête")
+for _, id in { "feuilles", "cartouches" } do
+	buyEvent:FireServer(id)
+end
+run(0.3)
+check(#state().orders == 2 and state().sheets == 0, "les fournitures mettent du temps à arriver")
+fetch()
+check(state().sheets > 0 and state().ink > 0, "les fournitures sont rangées")
+buyEvent:FireServer("feuilles")
+buyEvent:FireServer("cartouches")
+fetch()
+
+-- Placement
+buyEvent:FireServer("imprimantes")
+run(0.3)
+check(#state().orders == 1, "imprimante d'appoint commandée")
+local placeEvent = place:GetService("ReplicatedStorage").Remotes.Place
+placeEvent:FireServer("nouvelle", 10, 0, 0)
+run(0.3)
+check(state().levels.imprimantes == 0, "impossible de poser avant la livraison")
+run(20)
+go(me, plotOf(me).Colis.CFrame.Position)
+signal(plotOf(me).Colis.ProximityPrompt, "Triggered"):Fire(me)
+run(0.3)
+check(me.Character:FindFirstChild("Carton") ~= nil, "le joueur porte un carton")
+go(me, at(me, 5, 0))
+client(0.3)
+snap("hud_placement", gui)
+for _, bad in { { 0, 0 }, { 16, 8 }, { 100, 0 }, { 0 / 0, 1 }, { -13, 17 } } do
+	placeEvent:FireServer("nouvelle", bad[1], bad[2], 0)
+end
+run(0.3)
+check(state().levels.imprimantes == 0, "emplacements occupés ou invalides refusés")
+fetch()
+check(state().levels.imprimantes == 1 and #plotOf(me).Imprimantes:GetChildren() == 1, "imprimante posée")
+placeEvent:FireServer("papier", -16, 9, 180)
+placeEvent:FireServer("presse", 16, 0, 0)
+run(0.3)
+check(state().layout.papier and state().layout.papier[2] == 9 and not state().layout.presse, "les machines se déplacent, sauf la presse")
 
 -- Missions, billets en or, heure de pointe
 local hand
@@ -405,6 +527,10 @@ local expected = (s0.bag + s0.gold * 9) * Config.billValue(s0.levels, 0)
 sellAt(me, 1)
 check(state().cash - s0.cash >= expected and state().gold == 0, "un billet en or vaut 10 billets")
 Config.GOLD_CHANCE = goldChance
+go(me, at(me, 0, -4)) -- laisse retomber la suspicion des ventes d'avant
+while state().heat > 20 or state().rush do
+	run(1)
+end
 while not state().rush do
 	run(1)
 end
@@ -518,12 +644,40 @@ local function buyAll()
 		end
 		buyEvent:FireServer(best)
 		run(0.2)
+		if best ~= "base" then
+			fetch()
+		end
+	end
+end
+local function restock()
+	for _, id in { "feuilles", "cartouches" } do
+		local have = if id == "feuilles" then state().sheets else state().ink
+		if have < Config.capacity(state().levels) * 2 then
+			buyEvent:FireServer(id)
+		end
+	end
+	run(0.2)
+	if #state().orders > 0 and state().levels.magasinier == 0 then
+		fetch()
 	end
 end
 while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
 	go(me, at(me, 0, -16))
 	run(0.5)
+	restock()
 	buyAll()
+	for _, id in { "imprimantes", "magasinier", "imprimeurs", "guetteurs" } do
+		local level = state().levels[id]
+		local cost = Config.cost(id, level)
+		if cost and not Config.blockedBy(id, level, state().levels.base) and cost < state().cash / 2 then
+			buyEvent:FireServer(id)
+			run(0.2)
+			if id == "imprimantes" then
+				fetch()
+			end
+		end
+	end
+	go(me, at(me, 0, -16))
 	local wait = 0
 	while state().bag < Config.capacity(state().levels) * 0.8 and wait < 90 do
 		run(1)
@@ -553,6 +707,8 @@ while Config.realism(state().levels) < 100 and now - start < 6 * 3600 do
 end
 print("      paliers : " .. table.concat(milestones, ", "))
 print(`      100 % atteint en {math.round((now - start) / 60)} min, {trips} ventes`)
+check(state().levels.imprimeurs > 0 and state().levels.magasinier == 1, "les employés sont embauchés dès l'entrepôt")
+print(`      équipe : {state().levels.imprimeurs} imprimeurs, {state().levels.guetteurs} guetteurs, {state().levels.imprimantes} imprimantes`)
 check(state().levels.base == 3, "toutes les bases sont achetables")
 check(Config.realism(state().levels) == 100, "le 100 % est atteignable")
 
@@ -647,12 +803,57 @@ end
 go(me, kiosk.Parent.CFrame.Position)
 signal(kiosk, "Triggered"):Fire(me)
 run(0.5)
-check(state().rebirths == 1 and state().cash < 100 and state().levels.presse == 0, "nouvelle identité")
+check(state().rebirths == 1 and state().cash < 100 and state().levels.presse == 0 and state().levels.imprimeurs == 0, "nouvelle identité")
 client(1)
 snap("hud_identite", gui)
 
+-- Gamepass et produits
+signal(place:GetService("UserInputService"), "InputBegan"):Fire({ KeyCode = roblox.Enum.KeyCode.F }, false)
+inStudio = true
+local value = Config.billValue(state().levels, state().rebirths)
+for _, pass in Config.Passes do
+	buyEvent:FireServer("robux:" .. pass.key)
+end
+run(0.3)
+check(Config.billValue(state().levels, state().rebirths) == math.floor(value * 2 * 1.25) and Config.capacity(state().levels) == 40, "les gamepass s'appliquent")
+inStudio = false
+Config.Products[1].id = 777
+local cash0 = state().cash
+local receipt = { PlayerId = 1, PurchaseId = "achat-1", ProductId = 777 }
+local decision
+task.spawn(function()
+	decision = receiptHandler(receipt)
+end)
+run(2)
+local gained = state().cash - cash0
+check(decision == roblox.Enum.ProductPurchaseDecision.PurchaseGranted and gained >= 5 * Config.cargo(state().levels, 1), "un pack d'argent est livré")
+task.spawn(function()
+	decision = receiptHandler(receipt)
+end)
+run(2)
+check(state().cash - cash0 < gained * 1.5, "un reçu répété ne paie pas deux fois")
+storeDown = true
+receipt.PurchaseId = "achat-2"
+task.spawn(function()
+	decision = receiptHandler(receipt)
+end)
+run(10)
+check(decision == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "achat non validé si la sauvegarde échoue")
+storeDown = false
+client(0.3)
+for _, tab in { "robux", "equipe", "fournitures" } do
+	for _, b in gui:GetDescendants() do
+		if b.ClassName == "TextButton" and ((tab == "robux" and b.Text == "👑 Boutique") or (tab == "equipe" and b.Text == "👷 Équipe") or (tab == "fournitures" and b.Text == "📦 Stock")) then
+			signal(b, "Activated"):Fire()
+		end
+	end
+	client(0.2)
+	snap("hud_" .. tab, gui)
+end
+
 -- Retour le lendemain : cadeau et gains du livreur
-state().levels.livreur = 5
+Config.Passes[1].id = 555
+ownedPass[555] = true
 leave(me)
 run(86400)
 seen = {}
@@ -662,6 +863,7 @@ run(1)
 place:GetService("ReplicatedStorage").Remotes.Ready:FireServer()
 run(1)
 check(seen.welcome and seen.welcome[3].gift > 0 and seen.welcome[3].offline > 0, "cadeau du jour et gains pendant l'absence")
+check(state().levels.passVip == 1 and state().levels.passArgent == 0, "un vrai pass est reconnu, un pass de test n'est pas gardé")
 check(seen.welcome[3].streak == 2, "les jours de suite sont comptés")
 run(130)
 check(string.find(workspace.Carte:FindFirstChild("Top", true).Text, "Joueur1") ~= nil, "le classement affiche les plus riches")

@@ -2,6 +2,8 @@
 -- Le serveur décide de tout : production, ventes, achats, police, sauvegarde.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local World = require(script.Parent.World)
 local Data = require(script.Parent.Data)
@@ -21,14 +23,19 @@ local StateEvent = remote("State") -- serveur -> client : état complet
 local NoticeEvent = remote("Notice") -- serveur -> client : messages et effets
 local BuyEvent = remote("Buy") -- client -> serveur : acheter un équipement
 local PhoneEvent = remote("Phone") -- client -> serveur : accepter, négocier, refuser, annuler
+local PlaceEvent = remote("Place") -- client -> serveur : poser ou déplacer une machine
 local ReadyEvent = remote("Ready") -- client -> serveur : interface prête
 
+-- ready : arrivé devant la base ; carried : dans les bras du joueur
+type Order = { id: string, ends: number, quantity: number, ready: boolean, carried: boolean }
 type Session = {
 	player: Player, plot: World.Plot,
 	cash: number, stock: number, bag: number, gold: number, heat: number, rebirths: number, total: number,
 	levels: Config.Levels, missions: { Config.Mission },
 	day: number, streak: number, welcome: { any }?,
 	offers: { Config.Offer }, deal: Config.Offer?, nextOffer: number, offerId: number,
+	sheets: number, ink: number, orders: { Order }, layout: Config.Layout, passes: { [string]: boolean },
+	wageAt: number, receipts: { string }, box: Part?,
 	printed: number, auto: number, lastHand: number, lastSave: number,
 	raid: { left: number, car: Model, position: Vector3, trail: { Vector3 } }?,
 	dirty: boolean, canSave: boolean, tutorial: number,
@@ -69,6 +76,7 @@ local function snapshot(s: Session)
 	return {
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, heat = s.heat, rebirths = s.rebirths,
 		levels = s.levels, missions = s.missions, rush = rush, offers = s.offers, deal = s.deal, raid = if s.raid then s.raid.left else nil, saving = s.canSave,
+		sheets = s.sheets, ink = s.ink, orders = s.orders, layout = s.layout,
 		plot = s.plot.index, tutorial = s.tutorial,
 	}
 end
@@ -82,31 +90,103 @@ local function refreshPlot(s: Session)
 	s.plot.info.Text = `{Config.Tiers[tier].name} - réalisme {realism} %`
 end
 
-local function save(s: Session)
+local function save(s: Session): boolean
 	if not s.canSave then
-		return
+		return false
+	end
+	local orders = {}
+	for i, o in ipairs(s.orders) do
+		orders[i] = { id = o.id, quantity = o.quantity }
 	end
 	s.lastSave = os.clock()
 	pendingSaves += 1
-	Data.save(s.player.UserId, {
+	local ok = Data.save(s.player.UserId, {
 		cash = s.cash, stock = s.stock, bag = s.bag, gold = s.gold, rebirths = s.rebirths, total = s.total,
 		levels = table.clone(s.levels), tutorial = s.tutorial,
 		missions = s.missions, day = s.day, streak = s.streak, seen = os.time(),
+		sheets = s.sheets, ink = s.ink, orders = orders, layout = table.clone(s.layout), receipts = table.clone(s.receipts),
 	})
 	Data.rank(s.player.UserId, s.total)
 	pendingSaves -= 1
+	return ok
 end
 
 local function signText(s: Session): string
-	return `{Config.Bases[s.levels.base + 1].icon} BASE DE {s.player.DisplayName}`
+	local crown = if s.levels.passVip > 0 then "👑 " else ""
+	return `{crown}{Config.Bases[s.levels.base + 1].icon} BASE DE {s.player.DisplayName}`
+end
+
+-- État des commandes affiché sur chaque machine et sur la pile de colis
+local function refreshOrders(s: Session)
+	local states: { [string]: string } = {}
+	local waiting = 0
+	for _, o in ipairs(s.orders) do
+		states[o.id] = if o.carried then "porte" elseif o.ready then "pret" else "route"
+		if o.ready and not o.carried then
+			waiting += 1
+		end
+	end
+	local before = s.plot.orders
+	s.plot.orders = states
+	for _, line in ipairs(Config.Lines) do
+		if before[line.id] ~= states[line.id] then
+			World.setGear(s.plot, line.id, s.levels[line.id])
+		end
+	end
+	World.setParcels(s.plot, waiting)
+	s.dirty = true
+end
+
+-- Carton visible dans les bras du joueur
+local function refreshBox(s: Session)
+	local carrying = false
+	for _, o in ipairs(s.orders) do
+		carrying = carrying or o.carried
+	end
+	if s.box then
+		s.box:Destroy()
+		s.box = nil
+	end
+	local root = rootOf(s.player)
+	if carrying and root then
+		local box = Instance.new("Part")
+		box.Name = "Carton"
+		box.Size = Vector3.new(2.6, 2, 2)
+		box.Color = Color3.fromRGB(196, 150, 100)
+		box.Material = Enum.Material.Cardboard
+		box.CanCollide = false
+		box.CanQuery = false
+		box.Massless = true
+		box.CFrame = root.CFrame * CFrame.new(0, 0.2, -2)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = box
+		weld.Parent = box
+		box.Parent = root.Parent
+		s.box = box
+	end
 end
 
 local function applyLevels(s: Session)
+	s.plot.layout = s.layout
 	World.setBase(s.plot, s.levels.base)
 	for _, line in ipairs(Config.Lines) do
 		World.setGear(s.plot, line.id, s.levels[line.id])
 	end
+	World.setPrinters(s.plot, s.levels.imprimantes)
+	World.setTeam(s.plot, s.levels)
 	s.plot.sign.Text = signText(s)
+	refreshOrders(s)
+	refreshBox(s)
+end
+
+local function applyPasses(s: Session)
+	for _, pass in ipairs(Config.Passes) do
+		s.levels[pass.key] = if s.passes[pass.key] then 1 else 0
+	end
+	refreshPlot(s)
+	s.plot.sign.Text = signText(s)
+	s.dirty = true
 end
 
 local function earn(s: Session, amount: number)
@@ -159,6 +239,9 @@ local function progress(s: Session, kind: string, amount: number)
 end
 
 local function rollGold(s: Session, count: number, chance: number)
+	if s.levels.passChance > 0 then
+		chance *= 3
+	end
 	local found = 0
 	for _ = 1, count do
 		if math.random() < chance then
@@ -192,13 +275,237 @@ local function buyBase(s: Session)
 	notice(s, "base", `{info.icon} {string.upper(info.name)} !`, info.limit)
 end
 
-local function buy(s: Session, id: string)
-	if id == "base" then
-		buyBase(s)
+-- Commandes et livraisons --------------------------------------------------------
+local function findOrder(s: Session, id: string): Order?
+	for _, o in ipairs(s.orders) do
+		if o.id == id then
+			return o
+		end
+	end
+	return nil
+end
+
+local function order(s: Session, id: string, seconds: number, quantity: number)
+	local wait = Config.deliveryTime(seconds, s.levels)
+	table.insert(s.orders, { id = id, ends = workspace:GetServerTimeNow() + wait, quantity = quantity, ready = false, carried = false })
+	refreshOrders(s)
+end
+
+local function stockOf(s: Session, id: string): number
+	return if id == "feuilles" then s.sheets else s.ink
+end
+
+-- Renvoie un message si la commande est impossible
+local function orderSupply(s: Session, id: string): string?
+	local quantity, price = Config.pack(id, s.levels, s.rebirths)
+	if findOrder(s, id) then
+		return "Un paquet est déjà commandé"
+	elseif stockOf(s, id) + quantity > quantity * Config.PACKS_MAX then
+		return "Ta réserve est pleine"
+	elseif s.cash < price then
+		return `Il te manque {Config.money(price - s.cash)}`
+	end
+	s.cash -= price
+	order(s, id, Config.SUPPLY_TIME, quantity)
+	return nil
+end
+
+local function store(s: Session, o: Order)
+	if o.id == "feuilles" then
+		s.sheets += o.quantity
+	else
+		s.ink += o.quantity
+	end
+	table.remove(s.orders, table.find(s.orders, o))
+end
+
+local function collect(s: Session)
+	if not near(s.player, s.plot.parcels.CFrame.Position, 16) then
 		return
 	end
+	local supplies, machines = 0, 0
+	for i = #s.orders, 1, -1 do
+		local o = s.orders[i]
+		if o.ready and not o.carried then
+			if Config.Supplies[o.id] then
+				store(s, o)
+				supplies += 1
+			else
+				o.carried = true
+				machines += 1
+			end
+		end
+	end
+	refreshOrders(s)
+	refreshBox(s)
+	if machines > 0 then
+		notice(s, "buy", "🔧 Va installer ton matériel dans ta base")
+	elseif supplies > 0 then
+		notice(s, "buy", "Fournitures rangées !")
+	end
+end
+
+local function install(s: Session, o: Order)
+	local id = o.id
 	local line = Config.LineById[id]
-	if not line then
+	local before = Config.tier(Config.realism(s.levels))
+	table.remove(s.orders, table.find(s.orders, o))
+	s.levels[id] += 1
+	s.plot.orders[id] = nil
+	World.setGear(s.plot, id, s.levels[id])
+	refreshOrders(s)
+	refreshBox(s)
+	refreshPlot(s)
+	local after = Config.tier(Config.realism(s.levels))
+	if after > before then
+		notice(s, "tier", Config.Tiers[after].name, after)
+	else
+		notice(s, "buy", `{line.icon} {line.names[s.levels[id] + 1]} : c'est installé !`)
+	end
+	notice(s, "spark", id)
+end
+
+local function place(s: Session, id: string, x: number, z: number, turn: number)
+	local spot = { math.round(x), math.round(z), math.round(turn / 90) % 4 * 90 }
+	local count = s.levels.imprimantes
+	local isNew = id == "nouvelle"
+	local parcel = if isNew then findOrder(s, "imprimantes") else nil
+	if isNew then
+		if not parcel or not parcel.carried then
+			return
+		end
+		id = "imp" .. (count + 1)
+	elseif Config.isPrinter(id) then
+		if not s.layout[id] then
+			return
+		end
+	elseif not Config.LineById[id] or id == "presse" then
+		return
+	end
+	if not inside(s) then
+		notice(s, "error", "Reviens dans ta base pour la poser")
+		return
+	end
+	if not Config.canPlace(id, spot, s.levels.base, s.layout, count) then
+		notice(s, "error", "Pas la place ici")
+		return
+	end
+	s.layout[id] = spot
+	if parcel then
+		table.remove(s.orders, table.find(s.orders, parcel))
+		s.levels.imprimantes += 1
+		refreshOrders(s)
+		refreshBox(s)
+		refreshPlot(s)
+		notice(s, "buy", "🖨️ Imprimante branchée : +15 % de vitesse")
+	end
+	if Config.isPrinter(id) then
+		World.setPrinters(s.plot, s.levels.imprimantes)
+	else
+		World.placeStation(s.plot, id)
+	end
+	s.dirty = true
+end
+
+local function stepOrders(s: Session)
+	local now = workspace:GetServerTimeNow()
+	local helper = s.levels.magasinier > 0 and s.levels.greve == 0
+	local changed = false
+	for i = #s.orders, 1, -1 do
+		local o = s.orders[i]
+		if not o.ready and now >= o.ends then
+			o.ready = true
+			changed = true
+			if not (helper and Config.Supplies[o.id]) then
+				notice(s, "parcel", "📦 Un colis est arrivé devant ta base")
+			end
+		end
+		if o.ready and helper and Config.Supplies[o.id] then
+			store(s, o)
+			changed = true
+		end
+	end
+	if helper then
+		for id in pairs(Config.Supplies) do
+			if stockOf(s, id) < Config.capacity(s.levels) * 2 and not findOrder(s, id) then
+				orderSupply(s, id)
+			end
+		end
+	end
+	if changed then
+		refreshOrders(s)
+	end
+end
+
+local function stepWages(s: Session)
+	if os.clock() - s.wageAt < Config.WAGE_EVERY then
+		return
+	end
+	s.wageAt = os.clock()
+	local workers = Config.workers(s.levels)
+	if workers == 0 then
+		return
+	end
+	local wages = math.floor(workers * Config.cargo(s.levels, s.rebirths) * Config.WAGE)
+	local strike = if s.cash < wages then 1 else 0
+	if strike == 0 then
+		s.cash -= wages
+	else
+		notice(s, "error", `Tes employés font grève : il faut {Config.money(wages)} de salaires`)
+	end
+	if strike ~= s.levels.greve then
+		s.levels.greve = strike
+		World.setTeam(s.plot, s.levels)
+		refreshPlot(s)
+	end
+	s.dirty = true
+end
+
+local function grantProduct(s: Session, product)
+	local amount = math.floor(product.cargos * Config.cargo(s.levels, s.rebirths))
+	s.cash += amount -- argent acheté : ne compte pas dans le classement
+	s.dirty = true
+	notice(s, "sell", `+{Config.money(amount)}`)
+end
+
+-- Dans Studio, un pass ou un produit sans id est donné gratuitement pour pouvoir tester
+local function tryFree(s: Session, key: string)
+	if not RunService:IsStudio() then
+		notice(s, "error", "Bientôt disponible !")
+		return
+	end
+	for _, pass in ipairs(Config.Passes) do
+		if pass.key == key and pass.id == 0 then
+			s.passes[key] = true
+			applyPasses(s)
+			notice(s, "buy", `{pass.icon} {pass.name} activé (test Studio)`)
+		end
+	end
+	for _, product in ipairs(Config.Products) do
+		if product.key == key and product.id == 0 then
+			grantProduct(s, product)
+		end
+	end
+end
+
+local function buy(s: Session, id: string)
+	if string.sub(id, 1, 5) == "robux" then
+		tryFree(s, string.sub(id, 7))
+		return
+	elseif id == "base" then
+		buyBase(s)
+		return
+	elseif Config.Supplies[id] then
+		local problem = orderSupply(s, id)
+		if problem then
+			notice(s, "error", problem)
+		else
+			notice(s, "buy", `🚚 {Config.Supplies[id].title} : livraison en route`)
+		end
+		return
+	end
+	local item = Config.LineById[id] or Config.Counters[id]
+	if not item then
 		return
 	end
 	local level = s.levels[id]
@@ -209,29 +516,33 @@ local function buy(s: Session, id: string)
 	end
 	local blocked = Config.blockedBy(id, level, s.levels.base)
 	if blocked then
-		notice(s, "error", `Ta base est trop petite. Prochaine base : {blocked}`)
+		notice(s, "error", `Ta base est trop petite. Il te faut : {blocked}`)
+		return
+	end
+	if findOrder(s, id) then
+		notice(s, "error", "Déjà commandé : récupère et installe d'abord le colis")
 		return
 	end
 	if s.cash < cost then
 		notice(s, "error", `Il te manque {Config.money(cost - s.cash)}`)
 		return
 	end
-	local before = Config.tier(Config.realism(s.levels))
 	s.cash -= cost
-	s.levels[id] = level + 1
 	s.tutorial = math.max(s.tutorial, 3)
 	s.dirty = true
-	World.setGear(s.plot, id, level + 1)
-	progress(s, "ameliorer", 1)
-	refreshPlot(s)
-	local after = Config.tier(Config.realism(s.levels))
-	if after > before then
-		notice(s, "tier", Config.Tiers[after].name, after)
-		notice(s, "spark", id)
-	else
-		notice(s, "buy", `{line.icon} {line.names[level + 2]} installé !`)
-		notice(s, "spark", id)
+	if Config.LineById[id] then
+		order(s, id, Config.DeliveryTimes[level + 1], 1)
+		notice(s, "buy", `🚚 {item.icon} {item.names[level + 2]} : livraison en route`)
+	elseif id == "imprimantes" then
+		order(s, id, Config.PRINTER_TIME, 1)
+		notice(s, "buy", "🚚 Imprimante d'appoint : livraison en route")
+	else -- employé : commence tout de suite
+		s.levels[id] = level + 1
+		World.setTeam(s.plot, s.levels)
+		refreshPlot(s)
+		notice(s, "buy", `{item.icon} {item.title} embauché !`)
 	end
+	progress(s, "ameliorer", 1)
 end
 
 local function endRaid(s: Session)
@@ -496,7 +807,7 @@ local function deliver(s: Session, spot: number)
 	s.gold = math.min(s.gold, s.bag) -- on garde les billets en or tant qu'il reste de la place
 	earn(s, deal.price)
 	-- un contrat inquiète la police mais ne déclenche pas la descente à lui seul
-	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat))
+	s.heat = math.min(Config.HEAT_MAX - 1, s.heat + Config.DEAL_HEAT * (1 - Config.LAWYER * s.levels.avocat) * Config.lookout(s.levels))
 	notice(s, "sell", `+{Config.money(deal.price)}`, deal.count)
 	progress(s, "contrat", 1)
 	progress(s, "vendre", deal.count)
@@ -520,27 +831,37 @@ local function rebirth(s: Session)
 	s.printed, s.auto = 0, 0
 	s.offers, s.deal = {}, nil
 	s.levels = Config.newLevels()
+	s.orders, s.layout = {}, {}
+	s.sheets, s.ink = Config.START_SUPPLIES, Config.START_SUPPLIES
 	-- nouveaux objectifs et récompenses adaptés au niveau de départ
 	s.missions = {}
 	for i, kind in ipairs(Config.FirstMissions) do
 		s.missions[i] = Config.newMission(kind, s.levels, s.rebirths)
 	end
 	applyLevels(s)
-	refreshPlot(s)
-	s.dirty = true
+	applyPasses(s)
 	notice(s, "rebirth", `Nouvelle identité ! Gains x{1 + s.rebirths} pour toujours`)
 	task.spawn(save, s)
 end
 
 local function step(s: Session, dt: number)
 	stepPhone(s)
+	stepOrders(s)
+	stepWages(s)
 	local capacity = Config.capacity(s.levels)
 	local before = s.stock
-	if s.stock < capacity then
+	local possible = math.min(capacity - s.stock, s.sheets, s.ink)
+	if possible > 0 then
 		s.printed += dt / Config.interval(s.levels)
 		local whole = math.floor(s.printed)
 		s.printed -= whole
-		s.stock = math.min(capacity, s.stock + whole)
+		local made = math.min(whole, possible)
+		s.stock += made
+		s.sheets -= made
+		s.ink -= made
+		if made > 0 and (s.sheets == 0 or s.ink == 0) then
+			notice(s, "error", if s.sheets == 0 then "Plus de feuilles ! Commandes-en à l'atelier" else "Plus d'encre ! Commandes-en à l'atelier")
+		end
 	end
 	-- livreur : vend une partie du stock au prix normal, sans attirer la police
 	if s.levels.livreur > 0 then
@@ -585,7 +906,7 @@ local function flush(s: Session)
 	s.dirty = false
 	local capacity = Config.capacity(s.levels)
 	World.setStock(s.plot, s.stock, capacity)
-	s.plot.model:SetAttribute("Running", s.stock < capacity)
+	s.plot.model:SetAttribute("Running", s.stock < capacity and s.sheets > 0 and s.ink > 0)
 	s.cashStat.Value = Config.money(s.cash)
 	s.rebirthStat.Value = s.rebirths
 	StateEvent:FireClient(s.player, snapshot(s))
@@ -606,6 +927,11 @@ local function releasePlot(plot: World.Plot)
 	plot.model:SetAttribute("Owner", 0)
 	plot.model:SetAttribute("Running", false)
 	plot.model:SetAttribute("Tier", 1)
+	plot.onMove = nil
+	plot.layout, plot.orders = {}, {}
+	World.setPrinters(plot, 0)
+	World.setTeam(plot, Config.newLevels())
+	World.setParcels(plot, 0)
 	plot.sign.Text = "GARAGE LIBRE"
 	plot.info.Text = ""
 	plot.handPrompt.Enabled = false
@@ -640,10 +966,10 @@ end
 -- Cadeau du jour et argent gagné par le livreur pendant l'absence
 local function welcomeBack(s: Session, seen: number)
 	local today = os.time() // 86400
-	local away = math.clamp(os.time() - seen, 0, Config.OFFLINE_MAX)
+	local away = math.clamp(os.time() - seen, 0, Config.offlineMax(s.levels))
 	local offline = 0
 	if seen > 0 and away > 60 then
-		offline = math.floor(away * Config.deliveryRate(s.levels) * Config.billValue(s.levels, s.rebirths) * Config.OFFLINE_SHARE)
+		offline = math.floor(away * Config.offlineRate(s.levels, s.rebirths))
 	end
 	local gift = 0
 	if s.day == 0 then
@@ -651,7 +977,7 @@ local function welcomeBack(s: Session, seen: number)
 	elseif today > s.day then
 		s.streak = if today == s.day + 1 then s.streak + 1 else 1
 		s.day = today
-		gift = math.floor(Config.cargo(s.levels, s.rebirths) * math.min(s.streak, Config.DAILY_MAX) / 2)
+		gift = math.floor(Config.cargo(s.levels, s.rebirths) * math.min(s.streak, Config.DAILY_MAX) / 2) * (if s.levels.passVip > 0 then 2 else 1)
 	end
 	if offline + gift > 0 then
 		earn(s, offline + gift)
@@ -670,6 +996,7 @@ local function onCharacter(player: Player, character: Model)
 		return
 	end
 	humanoid.WalkSpeed = Config.WALK_SPEED
+	refreshBox(s)
 	humanoid.Died:Connect(function()
 		if sessions[player] == s and s.raid then
 			caught(s)
@@ -680,6 +1007,69 @@ local function onCharacter(player: Player, character: Model)
 		-- à l'entrée, tourné vers la presse
 		character:PivotTo(s.plot.cf * CFrame.new(0, 4, -19) * CFrame.Angles(0, math.pi, 0))
 	end
+end
+
+-- Commandes non récupérées : elles attendent devant la base au retour
+local function loadOrders(raw: any, levels: Config.Levels): { Order }
+	local orders, used = {}, {}
+	for _, o in ipairs(if type(raw) == "table" then raw else {}) do
+		local id = type(o) == "table" and o.id
+		if type(id) == "string" and not used[id] and (Config.Supplies[id] or id == "imprimantes" or Config.LineById[id]) then
+			if Config.Supplies[id] or levels[id] < Config.maxLevel(id) then
+				used[id] = true
+				table.insert(orders, { id = id, ends = 0, quantity = number(o.quantity, 1e5), ready = false, carried = false })
+			end
+		end
+	end
+	return orders
+end
+
+local function loadLayout(raw: any, levels: Config.Levels): Config.Layout
+	local layout: Config.Layout = {}
+	local function try(id: string)
+		local spot = type(raw) == "table" and raw[id]
+		if type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number" and type(spot[3]) == "number" then
+			layout[id] = { math.round(spot[1]), math.round(spot[2]), math.round(spot[3] / 90) % 4 * 90 }
+		end
+	end
+	for id in pairs(Config.Stations) do
+		if id ~= "presse" then
+			try(id)
+		end
+	end
+	for i = 1, levels.imprimantes do
+		try("imp" .. i)
+	end
+	return layout
+end
+
+local function loadReceipts(raw: any): { string }
+	local list = {}
+	for _, id in ipairs(if type(raw) == "table" then raw else {}) do
+		if type(id) == "string" then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
+local function ownedPasses(userId: number): { [string]: boolean }
+	local owned = {}
+	for _, pass in ipairs(Config.Passes) do
+		if pass.id > 0 then
+			for try = 1, 3 do -- le service peut avoir un raté : on réessaie
+				local ok, has = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(userId, pass.id)
+				end)
+				if ok then
+					owned[pass.key] = has or nil
+					break
+				end
+				task.wait(try)
+			end
+		end
+	end
+	return owned
 end
 
 local function onPlayer(player: Player)
@@ -714,10 +1104,18 @@ local function onPlayer(player: Player)
 		end
 		-- anciennes parties : donne au moins la base qui va avec le matériel
 		for id, level in pairs(levels) do
-			while id ~= "base" and level > Config.Bases[levels.base + 1].limit do
+			while Config.LineById[id] and level > Config.Bases[levels.base + 1].limit do
 				levels.base += 1
 			end
 		end
+	end
+	local passes = ownedPasses(player.UserId)
+	if not player.Parent then
+		releasePlot(plot)
+		return
+	end
+	for key in pairs(passes) do
+		levels[key] = 1
 	end
 	local capacity = Config.capacity(levels)
 	local rebirths = number(d.rebirths, 1e6)
@@ -729,6 +1127,10 @@ local function onPlayer(player: Player)
 		missions = loadMissions(d.missions, levels, rebirths),
 		day = number(d.day, 1e9), streak = number(d.streak, 1e6), welcome = nil,
 		offers = {}, deal = nil, nextOffer = workspace:GetServerTimeNow() + 20, offerId = 0,
+		sheets = if d.sheets == nil then Config.START_SUPPLIES else number(d.sheets, 1e6),
+		ink = if d.ink == nil then Config.START_SUPPLIES else number(d.ink, 1e6),
+		orders = loadOrders(d.orders, levels), layout = loadLayout(d.layout, levels), passes = passes,
+		wageAt = os.clock(), receipts = loadReceipts(d.receipts), box = nil,
 		printed = 0, auto = 0, lastHand = 0, lastSave = os.clock(), raid = nil,
 		dirty = true, canSave = ok, tutorial = number(d.tutorial, 3),
 		cashStat = cashStat, rebirthStat = rebirthStat,
@@ -738,6 +1140,11 @@ local function onPlayer(player: Player)
 	plot.handPrompt.Enabled = true
 	applyLevels(s)
 	refreshPlot(s)
+	plot.onMove = function(who, id)
+		if who == player then
+			notice(s, "move", id)
+		end
+	end
 	sessions[player] = s
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
@@ -773,11 +1180,23 @@ for _, plot in ipairs(plots) do
 	for id, station in pairs(plot.stations) do
 		station.prompt.Triggered:Connect(function(player)
 			local s = owner(player)
-			if s then
+			if not s then
+				return
+			end
+			local parcel = findOrder(s, id)
+			if parcel and parcel.carried then
+				install(s, parcel)
+			else
 				buy(s, id)
 			end
 		end)
 	end
+	plot.parcelPrompt.Triggered:Connect(function(player)
+		local s = owner(player)
+		if s then
+			collect(s)
+		end
+	end)
 	plot.basePrompt.Triggered:Connect(function(player)
 		local s = owner(player)
 		if s then
@@ -836,6 +1255,63 @@ BuyEvent.OnServerEvent:Connect(function(player, id)
 		buy(s, id)
 	end
 end)
+PlaceEvent.OnServerEvent:Connect(function(player, id, x, z, turn)
+	local s = sessions[player]
+	if not s or type(id) ~= "string" then
+		return
+	end
+	for _, n in ipairs({ x, z, turn }) do
+		if type(n) ~= "number" or n ~= n or math.abs(n) > 1000 then
+			return
+		end
+	end
+	if type(x) == "number" and type(z) == "number" and type(turn) == "number" then
+		place(s, id, x, z, turn)
+	end
+end)
+
+-- Achats en Robux
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+	local s = sessions[player]
+	if not s or not bought then
+		return
+	end
+	for _, pass in ipairs(Config.Passes) do
+		if pass.id > 0 and pass.id == passId then
+			s.passes[pass.key] = true
+			applyPasses(s)
+			notice(s, "buy", `{pass.icon} {pass.name} activé, merci !`)
+		end
+	end
+end)
+MarketplaceService.ProcessReceipt = function(receipt)
+	local again = Enum.ProductPurchaseDecision.NotProcessedYet
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local s = player and sessions[player]
+	if not s or not s.canSave then
+		return again -- Roblox redemandera plus tard
+	end
+	local id = tostring(receipt.PurchaseId)
+	if not table.find(s.receipts, id) then
+		local product
+		for _, p in ipairs(Config.Products) do
+			if p.id > 0 and p.id == receipt.ProductId then
+				product = p
+			end
+		end
+		if not product then
+			return again
+		end
+		table.insert(s.receipts, id)
+		if #s.receipts > 50 then
+			table.remove(s.receipts, 1)
+		end
+		grantProduct(s, product)
+	end
+	-- validé seulement une fois l'argent vraiment sauvegardé
+	return if save(s) then Enum.ProductPurchaseDecision.PurchaseGranted else again
+end
+
 ReadyEvent.OnServerEvent:Connect(function(player)
 	-- l'interface peut être prête avant la fin du chargement
 	local limit = os.clock() + 30

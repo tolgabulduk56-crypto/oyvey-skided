@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -125,6 +127,15 @@ local bagText = label(bagBox, 14, 6, 312, 24, "", 18, WHITE, TITLE)
 local bagValue = label(bagBox, 14, 6, 312, 24, "", 16, GREEN, BODY, Enum.TextXAlignment.Right)
 local _, bagFill = bar(bagBox, 14, 35, 312, 14, GOLD)
 
+-- Réserves (à gauche du sac) et livraisons (à droite)
+local supplyBox = frame(root, UDim2.new(0.5, -178, 1, -14), UDim2.fromOffset(112, 58), Vector2.new(1, 1), PANEL, 16)
+local sheetText = label(supplyBox, 12, 6, 92, 22, "", 16, WHITE, TITLE)
+local inkText = label(supplyBox, 12, 30, 92, 22, "", 16, WHITE, TITLE)
+local truckBox = frame(root, UDim2.new(0.5, 178, 1, -14), UDim2.fromOffset(112, 58), Vector2.new(0, 1), PANEL, 16)
+truckBox.Visible = false
+local truckText = label(truckBox, 0, 6, 112, 22, "", 16, WHITE, TITLE, Enum.TextXAlignment.Center)
+local truckTime = label(truckBox, 0, 30, 112, 22, "", 15, GOLD, BODY, Enum.TextXAlignment.Center)
+
 local goalBox = frame(root, UDim2.new(0.5, 0, 1, -80), UDim2.fromOffset(460, 34), Vector2.new(0.5, 1), INK, 17)
 goalBox.BackgroundTransparency = 0.2
 local goalText = label(goalBox, 12, 0, 436, 34, "", 16, WHITE, BODY, Enum.TextXAlignment.Center)
@@ -141,6 +152,14 @@ label(shopButton, 0, 62, 104, 30, "ATELIER", 20, INK, TITLE, Enum.TextXAlignment
 local badge = frame(shopButton, UDim2.new(1, -4, 0, 4), UDim2.fromOffset(34, 34), Vector2.new(0.5, 0.5), RED, 17)
 local badgeText = label(badge, 0, 0, 34, 34, "", 19, WHITE, TITLE, Enum.TextXAlignment.Center)
 badge.Visible = false
+
+-- État reçu du serveur ---------------------------------------------------------
+type State = {
+	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, sheets: number, ink: number, orders: { any }, layout: any, rush: number?, offers: { any }, deal: any,
+	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
+	raid: number?, saving: boolean, plot: number, tutorial: number,
+}
+local state: State? = nil
 
 -- Téléphone ------------------------------------------------------------------
 local phoneButton = make("TextButton", root, {
@@ -259,7 +278,6 @@ shop.Active = true
 shop.ZIndex = 20
 outline(shop, SOFT, 4)
 label(shop, 24, 12, 300, 40, "Atelier", 34, WHITE, TITLE)
-local shopHint = label(shop, 158, 22, 480, 24, "Du meilleur matériel = des billets plus réalistes", 15, MUTED, BODY)
 local closeButton = make("TextButton", shop, {
 	Position = UDim2.new(1, -14, 0, 12), Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0),
 	BackgroundColor3 = RED, BorderSizePixel = 0, Text = "X", TextSize = 24, Font = TITLE, TextColor3 = WHITE,
@@ -274,29 +292,38 @@ local grid = make("UIGridLayout", list, {
 	CellSize = UDim2.fromOffset(402, 90), CellPadding = UDim2.fromOffset(10, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 })
 
-type Row = { update: (number, number, number) -> () }
-local rows: { [string]: Row } = {}
-local baseNames = {}
-for i, base in ipairs(Config.Bases) do
-	baseNames[i] = base.name
+-- Une ligne = une chose à acheter. update(state) renvoie vrai si on peut se l'offrir.
+type Row = { tab: string, frame: Frame, update: (any) -> boolean }
+local rows: { Row } = {}
+local TABS = {
+	{ id = "materiel", name = "🔧 Matériel" }, { id = "fournitures", name = "📦 Stock" },
+	{ id = "equipe", name = "👷 Équipe" }, { id = "robux", name = "👑 Boutique" },
+}
+local currentTab = "materiel"
+
+local function orderOf(s: any, id: string): any
+	for _, o in ipairs(s.orders) do
+		if o.id == id then
+			return o
+		end
+	end
+	return nil
 end
-local shopLines = { { id = "base", title = "Base", icon = "🏠", color = rgb(245, 170, 60), names = baseNames } }
-for _, line in ipairs(Config.Lines) do
-	table.insert(shopLines, line)
-end
-for order, line in ipairs(shopLines) do
-	local steps = Config.maxLevel(line.id)
-	local row = make("Frame", list, { Name = line.id, LayoutOrder = order, BackgroundColor3 = INK, BorderSizePixel = 0 })
+
+local function addRow(tab: string, id: string, icon: string, color: Color3, steps: number, onClick: () -> ())
+	local row = make("Frame", list, { Name = id, LayoutOrder = #rows + 1, BackgroundColor3 = INK, BorderSizePixel = 0, Visible = tab == currentTab })
 	corner(row, 14)
-	local icon = frame(row, UDim2.fromOffset(10, 9), UDim2.fromOffset(56, 56), Vector2.zero, line.color, 14)
-	label(icon, 0, 0, 56, 56, line.icon, 32, WHITE, BODY, Enum.TextXAlignment.Center)
-	local name = label(row, 78, 5, 196, 24, "", 19, WHITE, TITLE)
-	local now = label(row, 78, 28, 196, 18, "", 13, MUTED, BODY)
-	local nextUp = label(row, 78, 46, 196, 18, "", 13, GREEN, BODY)
-	local pips = {}
-	local pipWidth = 260 / steps
+	local badgeBox = frame(row, UDim2.fromOffset(10, 9), UDim2.fromOffset(56, 56), Vector2.zero, color, 14)
+	label(badgeBox, 0, 0, 56, 56, icon, 32, WHITE, BODY, Enum.TextXAlignment.Center)
+	local parts = {
+		name = label(row, 78, 5, 196, 24, "", 19, WHITE, TITLE),
+		now = label(row, 78, 28, 196, 18, "", 13, MUTED, BODY),
+		nextUp = label(row, 78, 46, 196, 18, "", 13, GREEN, BODY),
+		pips = {},
+	}
+	local pipWidth = 260 / math.max(steps, 1)
 	for i = 1, steps do
-		pips[i] = frame(row, UDim2.fromOffset(10 + (i - 1) * pipWidth, 73), UDim2.fromOffset(pipWidth - 6, 10), Vector2.zero, SOFT, 5)
+		parts.pips[i] = frame(row, UDim2.fromOffset(10 + (i - 1) * pipWidth, 73), UDim2.fromOffset(pipWidth - 6, 10), Vector2.zero, SOFT, 5)
 	end
 	local button = make("TextButton", row, {
 		Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(112, 70), AnchorPoint = Vector2.new(1, 0.5),
@@ -305,39 +332,186 @@ for order, line in ipairs(shopLines) do
 	corner(button, 14)
 	button.Activated:Connect(function()
 		play(click, 1)
-		remotes.Buy:FireServer(line.id)
+		onClick()
 	end)
-	rows[line.id] = {
-		update = function(level: number, cash: number, base: number)
-			local cost = Config.cost(line.id, level)
-			name.Text = line.names[level + 1]
-			if name.Text == "Aucun" or name.Text == "Personne" then
-				name.Text = line.title
-			end
-			now.Text = Config.effect(line.id, level)
-			nextUp.Text = if cost then `> {Config.effect(line.id, level + 1)}` else ""
-			for i, pip in ipairs(pips) do
-				pip.BackgroundColor3 = if i <= level then line.color else SOFT
-			end
-			button.Active = cost ~= nil
-			button.AutoButtonColor = cost ~= nil
-			if not cost then
-				button.Text = "MAX"
-				button.BackgroundColor3 = GOLD
-				button.TextColor3 = INK
-			elseif Config.blockedBy(line.id, level, base) then
-				button.Text = `🔒 Base\n{Config.blockedBy(line.id, level, base)}`
-				button.BackgroundColor3 = SOFT
-				button.TextColor3 = MUTED
-			else
-				local can = cash >= cost
-				button.Text = `Acheter\n{Config.money(cost)}`
-				button.BackgroundColor3 = if can then GREEN else SOFT
-				button.TextColor3 = if can then INK else MUTED
-			end
-		end,
-	}
+	local function paint(str: string, back: Color3, front: Color3)
+		button.Text = str
+		button.BackgroundColor3 = back
+		button.TextColor3 = front
+	end
+	local function setPips(level: number)
+		for i, pip in ipairs(parts.pips) do
+			pip.BackgroundColor3 = if i <= level then color else SOFT
+		end
+	end
+	-- prix, verrou ou livraison en cours ; renvoie vrai si achetable
+	local function offer(s: any, cost: number?, blocked: string?, verb: string): boolean
+		local o = orderOf(s, id)
+		if o then
+			paint(if o.carried then "🔧 À\ninstaller" elseif o.ready then "📦 Devant\nla base" else "🚚 En\nroute", SOFT, GOLD)
+		elseif not cost then
+			paint("MAX", GOLD, INK)
+		elseif blocked then
+			paint(`🔒 Base\n{blocked}`, SOFT, MUTED)
+		else
+			local can = s.cash >= cost
+			paint(`{verb}\n{Config.money(cost)}`, if can then GREEN else SOFT, if can then INK else MUTED)
+			return can
+		end
+		return false
+	end
+	return row, parts, paint, setPips, offer
 end
+
+local function buyer(id: string): () -> ()
+	return function()
+		remotes.Buy:FireServer(id)
+	end
+end
+
+local baseNames = {}
+for i, base in ipairs(Config.Bases) do
+	baseNames[i] = base.name
+end
+local shopLines = { { id = "base", title = "Base", icon = "🏠", color = rgb(245, 170, 60), names = baseNames } }
+for _, line in ipairs(Config.Lines) do
+	table.insert(shopLines, line)
+end
+for _, line in ipairs(shopLines) do
+	local row, parts, _, setPips, offer = addRow("materiel", line.id, line.icon, line.color, Config.maxLevel(line.id), buyer(line.id))
+	table.insert(rows, { tab = "materiel", frame = row, update = function(s)
+		local level = s.levels[line.id]
+		local cost = Config.cost(line.id, level)
+		local name = line.names[level + 1]
+		parts.name.Text = if name == "Aucun" or name == "Personne" then line.title else name
+		parts.now.Text = Config.effect(line.id, level)
+		parts.nextUp.Text = if cost then `> {Config.effect(line.id, level + 1)}` else ""
+		setPips(level)
+		return offer(s, cost, Config.blockedBy(line.id, level, s.levels.base), if line.id == "base" then "Acheter" else "Commander")
+	end })
+end
+for _, c in ipairs({
+	{ "materiel", "imprimantes", rgb(74, 144, 226), "Commander" }, { "equipe", "imprimeurs", rgb(60, 110, 190), "Embaucher" },
+	{ "equipe", "magasinier", rgb(80, 160, 100), "Embaucher" }, { "equipe", "guetteurs", rgb(130, 100, 190), "Embaucher" },
+}) do
+	local tab, id = c[1] :: string, c[2] :: string
+	local info = Config.Counters[id]
+	local row, parts, _, setPips, offer = addRow(tab, id, info.icon, c[3] :: Color3, Config.maxLevel(id), buyer(id))
+	table.insert(rows, { tab = tab, frame = row, update = function(s)
+		local level = s.levels[id]
+		local cost = Config.cost(id, level)
+		parts.name.Text = info.title
+		parts.now.Text = if tab == "equipe" and level > 0 and s.levels.greve > 0 then "💤 En grève, paie les salaires" else Config.effect(id, level)
+		parts.nextUp.Text = if cost then `> {Config.effect(id, level + 1)}` else ""
+		setPips(level)
+		return offer(s, cost, Config.blockedBy(id, level, s.levels.base), c[4] :: string)
+	end })
+end
+do -- salaires
+	local row, parts, paint = addRow("equipe", "salaires", "💸", rgb(220, 160, 60), 0, function() end)
+	table.insert(rows, { tab = "equipe", frame = row, update = function(s)
+		local count = Config.workers(s.levels)
+		parts.name.Text = "Salaires"
+		parts.now.Text = if count > 0 then `{count} employés à payer` else "Personne à payer"
+		parts.nextUp.Text = if s.levels.base < 2 then "Embauche dès l'entrepôt" else "Payés chaque minute"
+		paint(`{Config.money(math.floor(count * Config.cargo(s.levels, s.rebirths) * Config.WAGE))}\n/ min`, SOFT, WHITE)
+		return false
+	end })
+end
+for _, id in ipairs({ "feuilles", "cartouches" }) do
+	local info = Config.Supplies[id]
+	local row, parts, paint, _, offer = addRow("fournitures", id, info.icon, if id == "feuilles" then rgb(240, 196, 92) else rgb(226, 84, 122), 0, buyer(id))
+	table.insert(rows, { tab = "fournitures", frame = row, update = function(s)
+		local quantity, price = Config.pack(id, s.levels, s.rebirths)
+		local have = if id == "feuilles" then s.sheets else s.ink
+		parts.name.Text = `{info.title} : {have}`
+		parts.now.Text = "1 par billet imprimé"
+		parts.nextUp.Text = `Paquet de {quantity}`
+		if have + quantity > quantity * Config.PACKS_MAX and not orderOf(s, id) then
+			paint("Réserve\npleine", SOFT, MUTED)
+			return false
+		end
+		offer(s, price, nil, "Commander")
+		return false
+	end })
+end
+local prices: { [string]: string } = {}
+local function robuxRow(item: any, kind: string, describe: (any) -> string)
+	local row, parts, paint = addRow("robux", item.key, item.icon, rgb(214, 160, 40), 0, function()
+		if item.id == 0 then
+			remotes.Buy:FireServer("robux:" .. item.key)
+		elseif kind == "pass" then
+			if state and (state :: any).levels[item.key] > 0 then
+				return
+			end
+			MarketplaceService:PromptGamePassPurchase(player, item.id)
+		else
+			MarketplaceService:PromptProductPurchase(player, item.id)
+		end
+	end)
+	if item.id > 0 then
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(item.id, if kind == "pass" then Enum.InfoType.GamePass else Enum.InfoType.Product)
+			end)
+			if ok and info and info.PriceInRobux then
+				prices[item.key] = `{info.PriceInRobux} R$`
+			end
+		end)
+	end
+	table.insert(rows, { tab = "robux", frame = row, update = function(s)
+		parts.name.Text = item.name
+		parts.now.Text = describe(s)
+		parts.now.Size = UDim2.fromOffset(196, 40)
+		parts.now.TextWrapped = true
+		parts.now.TextYAlignment = Enum.TextYAlignment.Top
+		if kind == "pass" and s.levels[item.key] > 0 then
+			paint("ACTIF", GOLD, INK)
+		elseif item.id == 0 then
+			paint(if RunService:IsStudio() then "Tester" else "Bientôt", SOFT, WHITE)
+		else
+			paint(prices[item.key] or "Acheter", GREEN, INK)
+		end
+		return false
+	end })
+end
+for _, pass in ipairs(Config.Passes) do
+	robuxRow(pass, "pass", function()
+		return pass.desc
+	end)
+end
+for _, product in ipairs(Config.Products) do
+	robuxRow(product, "produit", function(s)
+		return `{Config.money(product.cargos * Config.cargo(s.levels, s.rebirths))} tout de suite`
+	end)
+end
+
+local tabBar = make("Frame", shop, { Position = UDim2.fromOffset(148, 14), Size = UDim2.new(1, -220, 0, 40), BackgroundTransparency = 1 })
+local tabButtons = {}
+local function showTab(id: string)
+	currentTab = id
+	for key, b in pairs(tabButtons) do
+		b.BackgroundColor3 = if key == id then GOLD else SOFT
+		b.TextColor3 = if key == id then INK else WHITE
+	end
+	for _, row in ipairs(rows) do
+		row.frame.Visible = row.tab == id
+	end
+	list.CanvasPosition = Vector2.zero
+end
+for i, tab in ipairs(TABS) do
+	local b = make("TextButton", tabBar, {
+		Position = UDim2.new((i - 1) / #TABS, 0, 0, 0), Size = UDim2.new(1 / #TABS, -6, 1, 0), BackgroundColor3 = SOFT, BorderSizePixel = 0,
+		Text = tab.name, TextSize = 16, Font = TITLE, TextColor3 = WHITE,
+	})
+	corner(b, 12)
+	b.Activated:Connect(function()
+		play(click, 1.1)
+		showTab(tab.id)
+	end)
+	tabButtons[tab.id] = b
+end
+showTab("materiel")
 
 local function togglePhone(open: boolean?)
 	local show = if open == nil then not phone.Visible else open
@@ -470,7 +644,7 @@ local function welcome(info: { offline: number, gift: number, streak: number })
 	label(box, 0, 14, 440, 40, "Bon retour !", 34, GOLD, TITLE, Enum.TextXAlignment.Center)
 	local y = 66
 	if info.offline > 0 then
-		label(box, 0, y, 440, 26, `🛵 Ton livreur a gagné {Config.money(info.offline)}`, 18, WHITE, BODY, Enum.TextXAlignment.Center)
+		label(box, 0, y, 440, 26, `🌙 Pendant ton absence : {Config.money(info.offline)}`, 18, WHITE, BODY, Enum.TextXAlignment.Center)
 		y += 36
 	end
 	if info.gift > 0 then
@@ -589,15 +763,110 @@ local function updateArrow()
 	end
 end
 
--- État reçu du serveur ---------------------------------------------------------
-type State = {
-	missions: { { kind: string, goal: number, done: number, reward: number } }, gold: number, rush: number?, offers: { any }, deal: any,
-	cash: number, stock: number, bag: number, heat: number, rebirths: number, levels: { [string]: number },
-	raid: number?, saving: boolean, plot: number, tutorial: number,
-}
-local state: State? = nil
 local shownCash = 0
 local shownTier = 0
+local carryingPrinter = false
+
+-- Mode placement : la machine flotte devant le joueur, par pas de 1 stud ----------
+local placing: string? = nil
+local turn = 0
+local refused = false -- le joueur a annulé : on n'insiste pas tant qu'il reste dans la base
+local ghost = make("Part", workspace, {
+	Name = "Fantome", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+	Material = Enum.Material.ForceField, Transparency = 1, Size = Vector3.new(8, 4, 7),
+})
+local placeBar = frame(root, UDim2.new(0.5, 0, 1, -124), UDim2.fromOffset(470, 60), Vector2.new(0.5, 1), PANEL, 18)
+placeBar.Visible = false
+local placeSpot: { number }? = nil
+local placeOk = false
+
+local function stopPlacing()
+	placing = nil
+	placeBar.Visible = false
+	ghost.Transparency = 1
+	ghost.CFrame = CFrame.new(0, -300, 0)
+	ProximityPromptService.Enabled = true
+end
+local function startPlacing(id: string)
+	placing = id
+	turn = 0
+	placeBar.Visible = true
+	ghost.Transparency = 0
+	ghost.Size = if id == "nouvelle" or Config.isPrinter(id) then Vector3.new(5, 3.4, 4) else Vector3.new(8, 5, 7)
+	ProximityPromptService.Enabled = false
+end
+local function confirmPlace()
+	if placing and placeSpot and placeOk then
+		remotes.Place:FireServer(placing, placeSpot[1], placeSpot[2], placeSpot[3])
+		play(ping, 1.2)
+		stopPlacing()
+	else
+		play(ping, 0.5)
+	end
+end
+local function rotatePlace()
+	turn = (turn + 90) % 360
+	play(click, 1.2)
+end
+local function cancelPlace()
+	refused = true
+	stopPlacing()
+end
+for i, b in ipairs({
+	{ "Poser (E)", GREEN, confirmPlace }, { "Tourner (R)", GOLD, rotatePlace }, { "Annuler (X)", RED, cancelPlace },
+} :: { any }) do
+	local button = make("TextButton", placeBar, {
+		Position = UDim2.fromOffset(10 + (i - 1) * 152, 9), Size = UDim2.fromOffset(146, 42), BackgroundColor3 = b[2], BorderSizePixel = 0,
+		Text = b[1], TextSize = 18, Font = TITLE, TextColor3 = INK,
+	})
+	corner(button, 12)
+	button.Activated:Connect(b[3])
+end
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or not placing then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.E then
+		confirmPlace()
+	elseif input.KeyCode == Enum.KeyCode.R then
+		rotatePlace()
+	elseif input.KeyCode == Enum.KeyCode.X then
+		cancelPlace()
+	end
+end)
+local function updatePlacing(s: State, home: CFrame)
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+	local here = home:PointToObjectSpace(hrp.CFrame.Position)
+	local isInside = math.abs(here.X) < Config.Bases[s.levels.base + 1].half and math.abs(here.Z) < 24
+	if not isInside then
+		refused = false
+		if placing then
+			stopPlacing()
+		end
+		return
+	end
+	if not placing then
+		if carryingPrinter and not refused then
+			startPlacing("nouvelle")
+		end
+		return
+	end
+	if placing == "nouvelle" and not carryingPrinter then
+		stopPlacing()
+		return
+	end
+	local front = home:PointToObjectSpace((hrp.CFrame * CFrame.new(0, 0, -7)).Position)
+	local spot = { math.round(front.X), math.round(front.Z), turn }
+	placeSpot = spot
+	local id = if placing == "nouvelle" then "imp" .. (s.levels.imprimantes + 1) else placing :: string
+	placeOk = Config.canPlace(id, spot, s.levels.base, s.layout, s.levels.imprimantes)
+	ghost.Color = if placeOk then GREEN else RED
+	ghost.CFrame = home * CFrame.new(spot[1], ghost.Size.Y / 2 + 0.2, spot[2]) * CFrame.Angles(0, math.rad(turn), 0)
+end
 local uvOn = false
 local cardHolos: { UIGradient } = {}
 local revealHolos: { UIGradient } = {}
@@ -688,18 +957,34 @@ local function render(s: State)
 	heatFill.BackgroundColor3 = if heat >= 70 then RED elseif heat >= 40 then rgb(240, 160, 60) else rgb(70, 160, 100)
 
 	local affordable = 0
-	for _, line in ipairs(shopLines) do
-		local level = s.levels[line.id]
-		local cost = Config.cost(line.id, level)
-		if cost and s.cash >= cost and not Config.blockedBy(line.id, level, s.levels.base) then
+	for _, row in ipairs(rows) do
+		if row.update(s) then
 			affordable += 1
 		end
-		rows[line.id].update(level, s.cash, s.levels.base)
 	end
 	badge.Visible = affordable > 0
 	badgeText.Text = tostring(affordable)
 
 	renderPhone(s.offers, s.deal)
+	sheetText.Text = `📄 {Config.format(s.sheets)}`
+	inkText.Text = `🎨 {Config.format(s.ink)}`
+	local low = capacity / 2
+	sheetText.TextColor3 = if s.sheets < low then RED else WHITE
+	inkText.TextColor3 = if s.ink < low then RED else WHITE
+	local parcels, carried = 0, nil
+	for _, o in ipairs(s.orders) do
+		if o.carried then
+			carried = o.id
+		elseif o.ready then
+			parcels += 1
+		end
+	end
+	truckBox.Visible = #s.orders > 0
+	truckText.Text = `🚚 {#s.orders}`
+	carryingPrinter = false
+	for _, o in ipairs(s.orders) do
+		carryingPrinter = carryingPrinter or (o.id == "imprimantes" and o.carried)
+	end
 	raidLayer.Visible = s.raid ~= nil
 	local home = plotFrame(s.plot)
 	if s.raid then
@@ -714,6 +999,21 @@ local function render(s: State)
 		pointTo(buyerPosition(1), GOLD)
 	elseif s.tutorial < 3 then
 		goalText.Text = `3. Achète du matériel dans l'atelier ({Config.money(Config.cost("papier", 0))})`
+		pointTo(nil, GOLD)
+	elseif carried then
+		if carried == "imprimantes" then
+			goalText.Text = "🔧 Va dans ta base pour poser l'imprimante"
+			pointTo((home * CFrame.new(9, 2, -14)).Position, GOLD)
+		else
+			local spot = Config.spotOf(s.layout, carried, s.levels.base)
+			goalText.Text = `🔧 Installe : {Config.LineById[carried].title}`
+			pointTo((home * CFrame.new(spot[1], 2, spot[2])).Position, GOLD)
+		end
+	elseif parcels > 0 then
+		goalText.Text = "📦 Récupère ton colis devant ta base"
+		pointTo((home * CFrame.new(14.5, 2, -29)).Position, GOLD)
+	elseif (s.sheets == 0 or s.ink == 0) and not orderOf(s, if s.sheets == 0 then "feuilles" else "cartouches") then
+		goalText.Text = if s.sheets == 0 then "📄 Plus de feuilles : commande-en (Atelier > Stock)" else "🎨 Plus d'encre : commande-en (Atelier > Stock)"
 		pointTo(nil, GOLD)
 	elseif s.deal then
 		if s.bag >= s.deal.count then
@@ -800,6 +1100,11 @@ remotes.Notice.OnClientEvent:Connect(function(kind: string, message: string, ext
 		play(ping, 1.1)
 	elseif kind == "welcome" then
 		welcome(extra)
+	elseif kind == "move" then
+		startPlacing(message)
+	elseif kind == "parcel" then
+		toast(message, GOLD)
+		play(ping, 1.25)
 	elseif kind == "phone" then
 		toast(message, rgb(170, 120, 255))
 		task.spawn(play, ping, 1.7)
@@ -832,7 +1137,6 @@ local function fit()
 	phone.Position = if w > 700 then UDim2.new(1, -14, 0.5, 0) else UDim2.new(0.5, 165, 0.5, 0)
 	local width = math.min(860, w - 24)
 	shop.Size = UDim2.fromOffset(width, math.min(566, h - 80))
-	shopHint.Visible = width > 720
 	local columns = if width >= 850 then 2 else 1
 	grid.CellSize = if columns == 2 then UDim2.fromOffset(402, 90) else UDim2.new(1, -14, 0, 90)
 end
@@ -861,6 +1165,11 @@ local function addPlot(model: Instance)
 			watchPrompt(model, d)
 		end
 	end
+	model.DescendantAdded:Connect(function(d)
+		if d:IsA("ProximityPrompt") then
+			watchPrompt(model, d)
+		end
+	end)
 	table.insert(belts, {
 		model = model, cf = model:GetAttribute("CF") or CFrame.new(), tier = 0, screenTier = 0, bills = {}, travel = 0, shown = false, holos = {},
 	})
@@ -987,6 +1296,16 @@ RunService.RenderStepped:Connect(function(dt: number)
 	clock += dt
 	local s = state
 	if s then
+		updatePlacing(s, plotFrame(s.plot))
+		if truckBox.Visible then
+			local soon = math.huge
+			for _, o in ipairs(s.orders) do
+				if not o.ready then
+					soon = math.min(soon, o.ends)
+				end
+			end
+			truckTime.Text = if soon < math.huge then "⏱ " .. clockText(soon) else "arrivé !"
+		end
 		local gap = s.cash - shownCash
 		shownCash = if math.abs(gap) < 1 then s.cash else shownCash + gap * math.min(1, dt * 9)
 		cashText.Text = Config.money(shownCash + 0.5)

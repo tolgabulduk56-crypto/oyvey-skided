@@ -19,14 +19,28 @@ base jusqu'au billet « indétectable ». Monnaie et pays imaginaires.
 - Achète du matériel à l'atelier (touche F) ou devant chaque machine.
 - 8 billets différents selon le réalisme (0 à 100 %).
 - Ta base évolue : garage, maison, entrepôt, base secrète. Chacune débloque du matériel.
+- Chaque billet use 1 feuille et 1 dose d'encre : commande-les (Atelier > Stock).
+- Tout est livré devant ta base : récupère le colis, puis installe la machine.
+- Les imprimantes en plus se posent où tu veux ; touche R près d'une machine pour la déplacer.
+- Dès l'entrepôt : imprimeurs, magasinier et guetteurs, payés chaque minute (sinon grève).
 - Téléphone (bouton OFFRES ou touche T) : des contrebandiers proposent des contrats. Accepte,
   négocie une fois ou refuse, puis livre au point de rendez-vous. Attention aux contacts louches.
 - Lumière bleue (bouton 🔦 ou touche G) : montre les marques cachées du billet.
 - 3 missions en permanence, billets en or (x10), client à l'heure de pointe (x2).
-- Cadeau du jour, gains du livreur pendant l'absence (4 h max), tableau des plus riches.
+- Cadeau du jour, gains pendant l'absence (4 h max), tableau des plus riches.
 - La ville a 2 rues résidentielles, une avenue commerçante, des voitures et des passants.
 - Trop de suspicion fait venir la police : rentre à ta base ou paie 15 % d'amende.
 - À 100 %, change d'identité à l'aéroport : tu recommences avec un bonus permanent.
+
+## Gamepass et produits
+
+1. Publie le jeu, puis sur create.roblox.com ouvre ton jeu > Monetization.
+2. Crée les 7 gamepass et les 3 produits (liste dans `Config.Passes` et `Config.Products`).
+3. Dans Studio, ouvre ReplicatedStorage > Shared > Config et remplace chaque `id = 0`
+   par le numéro du pass ou du produit. Publie à nouveau.
+
+Tant que l'id vaut 0, le bouton affiche « Bientôt ». Dans Studio il affiche « Tester »
+et donne le pass gratuitement pour essayer.
 
 ## Modifier
 

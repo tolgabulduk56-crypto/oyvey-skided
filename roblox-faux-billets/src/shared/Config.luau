@@ -11,42 +11,42 @@ Config.VALUE_GROWTH = 1.45 -- chaque amélioration de qualité multiplie la vale
 -- names[1] est le matériel de départ (niveau 0).
 Config.Lines = {
 	{
-		id = "presse", title = "Presse", icon = "🖨️", quality = true, base = 60, growth = 24,
+		id = "presse", title = "Presse", icon = "🖨️", quality = true, base = 60, growth = 30,
 		color = Color3.fromRGB(74, 144, 226),
 		names = { "Feutres d'écolier", "Vieille imprimante", "Imprimante laser", "Presse à rouleaux", "Presse industrielle", "Presse quantique" },
 	},
 	{
-		id = "papier", title = "Papier", icon = "📄", quality = true, base = 40, growth = 24,
+		id = "papier", title = "Papier", icon = "📄", quality = true, base = 40, growth = 30,
 		color = Color3.fromRGB(240, 196, 92),
 		names = { "Feuille de cahier", "Papier blanc", "Papier épais", "Papier texturé", "Papier de luxe", "Papier légendaire" },
 	},
 	{
-		id = "encre", title = "Encre", icon = "🎨", quality = true, base = 90, growth = 24,
+		id = "encre", title = "Encre", icon = "🎨", quality = true, base = 90, growth = 30,
 		color = Color3.fromRGB(226, 84, 122),
 		names = { "Jus de betterave", "Encre à stylo", "Encre couleur", "Encre brillante", "Encre changeante", "Encre arc-en-ciel" },
 	},
 	{
-		id = "gravure", title = "Gravure", icon = "✒️", quality = true, base = 160, growth = 24,
+		id = "gravure", title = "Gravure", icon = "✒️", quality = true, base = 160, growth = 30,
 		color = Color3.fromRGB(150, 110, 230),
 		names = { "Dessin à main levée", "Pochoir en carton", "Tampon en bois", "Plaque de cuivre", "Plaque d'acier", "Plaque de diamant" },
 	},
 	{
-		id = "hologramme", title = "Hologramme", icon = "✨", quality = true, base = 300, growth = 24,
+		id = "hologramme", title = "Hologramme", icon = "✨", quality = true, base = 300, growth = 30,
 		color = Color3.fromRGB(64, 210, 200),
 		names = { "Aucun", "Autocollant brillant", "Bande dorée", "Reflet animé", "Hologramme 3D", "Hologramme cosmique" },
 	},
 	{
-		id = "stockage", title = "Stockage", icon = "📦", quality = false, base = 80, growth = 20,
+		id = "stockage", title = "Stockage", icon = "📦", quality = false, base = 80, growth = 25,
 		color = Color3.fromRGB(196, 138, 84),
 		names = { "Sac en papier", "Sac à dos", "Mallette", "Coffre", "Grand coffre", "Chambre forte" },
 	},
 	{
-		id = "livreur", title = "Livreur", icon = "🛵", quality = false, base = 400, growth = 20,
+		id = "livreur", title = "Livreur", icon = "🛵", quality = false, base = 400, growth = 25,
 		color = Color3.fromRGB(104, 200, 104),
 		names = { "Personne", "Cousin à vélo", "Scooter", "Camionnette", "Camion", "Flotte de camions" },
 	},
 	{
-		id = "avocat", title = "Avocat", icon = "⚖️", quality = false, base = 250, growth = 20,
+		id = "avocat", title = "Avocat", icon = "⚖️", quality = false, base = 250, growth = 25,
 		color = Color3.fromRGB(230, 120, 70),
 		names = { "Aucun", "Étudiant en droit", "Avocat stressé", "Avocat malin", "Cabinet réputé", "Star du barreau" },
 	},
@@ -56,8 +56,8 @@ Config.Lines = {
 Config.Bases = {
 	{ name = "Garage", icon = "🚗", limit = 2, cost = 0, half = 22, height = 12 },
 	{ name = "Maison", icon = "🏠", limit = 3, cost = 15000, half = 25, height = 14 },
-	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 400000, half = 28, height = 16 },
-	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 6000000, half = 28, height = 18 },
+	{ name = "Entrepôt", icon = "🏭", limit = 4, cost = 600000, half = 28, height = 16 },
+	{ name = "Base secrète", icon = "🛰️", limit = 5, cost = 12000000, half = 28, height = 18 },
 }
 
 -- Plan de la ville. L'avenue commerçante suit l'axe X (z = 0), les deux rues
@@ -128,6 +128,56 @@ function Config.dealFrame(index: number): CFrame
 	return CFrame.lookAt(spot.pos, Vector3.new(spot.pos.X, 0, spot.look))
 end
 
+-- Achats en plusieurs exemplaires. limits = maximum selon la base (garage, maison, entrepôt, secrète)
+Config.Counters = {
+	imprimantes = { title = "Imprimante en plus", icon = "🖨️", limits = { 1, 2, 4, 6 }, base = 150, growth = 6 },
+	imprimeurs = { title = "Imprimeur", icon = "👷", limits = { 0, 0, 2, 4 }, base = 200000, growth = 2.5 },
+	magasinier = { title = "Magasinier", icon = "📋", limits = { 0, 0, 1, 1 }, base = 150000, growth = 1 },
+	guetteurs = { title = "Guetteur", icon = "👀", limits = { 0, 0, 1, 2 }, base = 250000, growth = 4 },
+}
+Config.PRINTER_BONUS = 0.15 -- vitesse en plus par imprimante d'appoint
+Config.WORKER_BONUS = 0.2 -- vitesse en plus par imprimeur
+Config.LOOKOUT = 0.15 -- suspicion en moins par guetteur
+Config.WAGE = 0.02 -- salaire par employé et par minute, en part d'un sac plein
+Config.WAGE_EVERY = 60
+
+-- Fournitures : chaque billet imprimé use 1 feuille et 1 dose d'encre
+Config.Supplies = {
+	feuilles = { title = "Feuilles", icon = "📄", share = 0.06 },
+	cartouches = { title = "Encre", icon = "🎨", share = 0.06 },
+}
+Config.START_SUPPLIES = 60
+Config.PACKS_MAX = 5 -- réserve maximum, en paquets
+
+-- Temps de livraison en secondes
+Config.DeliveryTimes = { 6, 12, 20, 30, 45 } -- machines, selon le niveau commandé
+Config.SUPPLY_TIME = 12
+Config.PRINTER_TIME = 15
+
+-- GAMEPASS : crée-les sur create.roblox.com puis remplace chaque id = 0 par le vrai numéro.
+-- Tant que l'id vaut 0, le bouton affiche « Bientôt » (et donne le pass gratuitement dans Studio, pour tester).
+Config.Passes = {
+	{ key = "passVip", id = 0, name = "VIP", icon = "👑", desc = "+25 % d'argent, livraisons x2, cadeau x2" },
+	{ key = "passArgent", id = 0, name = "Argent x2", icon = "💰", desc = "Chaque billet vaut le double" },
+	{ key = "passTurbo", id = 0, name = "Presse turbo", icon = "⚡", desc = "Production +50 %" },
+	{ key = "passSac", id = 0, name = "Sac géant", icon = "🎒", desc = "Sac et caisse deux fois plus grands" },
+	{ key = "passChance", id = 0, name = "Doigts en or", icon = "🍀", desc = "3 fois plus de billets en or" },
+	{ key = "passExpress", id = 0, name = "Livraison express", icon = "🚀", desc = "Tout arrive en 2 secondes" },
+	{ key = "passAbsent", id = 0, name = "Travail de nuit", icon = "🌙", desc = "Gains hors ligne x3, jusqu'à 12 h" },
+}
+-- PRODUITS (achetables plusieurs fois). cargos = nombre de sacs pleins offerts en argent.
+Config.Products = {
+	{ key = "petit", id = 0, name = "Liasse", icon = "💵", cargos = 5 },
+	{ key = "moyen", id = 0, name = "Mallette", icon = "💼", cargos = 20 },
+	{ key = "grand", id = 0, name = "Coffre-fort", icon = "🏦", cargos = 60 },
+}
+
+-- Emplacement de départ des machines (x, z, rotation). x = 22 veut dire « contre le mur ».
+Config.Stations = {
+	presse = { 0, 14, 0 }, papier = { -22, 8, 270 }, encre = { -22, -3, 270 }, livreur = { -22, -15, 270 },
+	gravure = { 22, 8, 90 }, hologramme = { 22, -3, 90 }, stockage = { 22, -15, 90 }, avocat = { 15, 18, 0 },
+}
+
 Config.LineById = {}
 for _, line in ipairs(Config.Lines) do
 	Config.LineById[line.id] = line
@@ -180,6 +230,7 @@ Config.RUSH_MULT = 2
 
 -- Gains pendant l'absence : le livreur continue à 25 %, 4 heures au plus
 Config.OFFLINE_SHARE = 0.25
+Config.OFFLINE_BASE = 0.05 -- même sans livreur, 5 % de la production
 Config.OFFLINE_MAX = 4 * 3600
 Config.DAILY_MAX = 7 -- le cadeau du jour grandit jusqu'au 7e jour de suite
 
@@ -203,6 +254,14 @@ function Config.newLevels(): Levels
 		levels[line.id] = 0
 	end
 	levels.base = 0
+	for id in pairs(Config.Counters) do
+		levels[id] = 0
+	end
+	-- valeurs temporaires, jamais relues depuis la sauvegarde
+	for _, pass in ipairs(Config.Passes) do
+		levels[pass.key] = 0
+	end
+	levels.greve = 0
 	return levels
 end
 
@@ -231,15 +290,36 @@ function Config.tier(realism: number): number
 end
 
 function Config.billValue(levels: Levels, rebirths: number): number
-	return math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
+	local value = math.floor(Config.BASE_VALUE * Config.VALUE_GROWTH ^ Config.quality(levels)) * (1 + rebirths)
+	if levels.passArgent > 0 then
+		value *= 2
+	end
+	return if levels.passVip > 0 then math.floor(value * 1.25) else value
 end
 
 function Config.maxLevel(id: string): number
-	return if id == "base" then #Config.Bases - 1 else Config.MAX_LEVEL
+	if id == "base" then
+		return #Config.Bases - 1
+	elseif Config.Counters[id] then
+		return Config.Counters[id].limits[#Config.Bases]
+	end
+	return if Config.LineById[id] then Config.MAX_LEVEL else 0
 end
 
 -- La base actuelle bloque-t-elle le prochain niveau ? Renvoie la base à acheter.
 function Config.blockedBy(id: string, level: number, base: number): string?
+	local counter = Config.Counters[id]
+	if counter then
+		if level >= counter.limits[#Config.Bases] or level < counter.limits[base + 1] then
+			return nil
+		end
+		for i = base + 2, #Config.Bases do
+			if counter.limits[i] > level then
+				return Config.Bases[i].name
+			end
+		end
+		return nil
+	end
 	if id == "base" or level >= Config.MAX_LEVEL or level < Config.Bases[base + 1].limit then
 		return nil
 	end
@@ -252,8 +332,8 @@ function Config.cost(id: string, level: number): number?
 		local nextBase = Config.Bases[level + 2]
 		return if nextBase then nextBase.cost else nil
 	end
-	local line = Config.LineById[id]
-	if not line or level >= Config.MAX_LEVEL then
+	local line = Config.Counters[id] or Config.LineById[id]
+	if not line or level >= Config.maxLevel(id) then
 		return nil
 	end
 	local raw = line.base * line.growth ^ level
@@ -262,16 +342,113 @@ function Config.cost(id: string, level: number): number?
 end
 
 function Config.interval(levels: Levels): number
-	return Config.PrintInterval[levels.presse + 1]
+	local workers = if levels.greve > 0 then 0 else levels.imprimeurs * Config.WORKER_BONUS
+	local speed = 1 + levels.imprimantes * Config.PRINTER_BONUS + workers
+	if levels.passTurbo > 0 then
+		speed *= 1.5
+	end
+	return Config.PrintInterval[levels.presse + 1] / speed
 end
 
 function Config.capacity(levels: Levels): number
-	return Config.Capacity[levels.stockage + 1]
+	return Config.Capacity[levels.stockage + 1] * (if levels.passSac > 0 then 2 else 1)
 end
 
 -- Billets par seconde vendus tout seuls.
 function Config.deliveryRate(levels: Levels): number
 	return levels.livreur * Config.DELIVERY / Config.interval(levels)
+end
+
+function Config.lookout(levels: Levels): number
+	return 1 - (if levels.greve > 0 then 0 else levels.guetteurs * Config.LOOKOUT)
+end
+
+function Config.workers(levels: Levels): number
+	return levels.imprimeurs + levels.magasinier + levels.guetteurs
+end
+
+-- Quantité et prix d'un paquet de fournitures
+function Config.pack(id: string, levels: Levels, rebirths: number): (number, number)
+	local quantity = Config.capacity(levels) * 2
+	return quantity, math.ceil(quantity * Config.billValue(levels, rebirths) * Config.Supplies[id].share)
+end
+
+function Config.deliveryTime(seconds: number, levels: Levels): number
+	if levels.passExpress > 0 then
+		return 2
+	end
+	return if levels.passVip > 0 then seconds / 2 else seconds
+end
+
+-- Argent gagné par seconde d'absence : une petite part de la production, un peu plus avec le livreur
+function Config.offlineRate(levels: Levels, rebirths: number): number
+	local bills = Config.OFFLINE_BASE / Config.interval(levels) + Config.deliveryRate(levels) * Config.OFFLINE_SHARE
+	local bonus = (if levels.passVip > 0 then 2 else 1) * (if levels.passAbsent > 0 then 3 else 1)
+	return bills * Config.billValue(levels, rebirths) * bonus
+end
+
+function Config.offlineMax(levels: Levels): number
+	return if levels.passAbsent > 0 then 12 * 3600 else Config.OFFLINE_MAX
+end
+
+-- Placement ------------------------------------------------------------------
+export type Spot = { number } -- x, z, rotation
+export type Layout = { [string]: Spot }
+
+function Config.isPrinter(id: string): boolean
+	return string.match(id, "^imp%d$") ~= nil
+end
+
+function Config.spotOf(layout: Layout, id: string, base: number): Spot
+	if layout[id] then
+		return layout[id]
+	end
+	local d = Config.Stations[id]
+	local wall = Config.Bases[base + 1].half - 6
+	return { if math.abs(d[1]) == 22 then math.sign(d[1]) * wall else d[1], d[2], d[3] }
+end
+
+local function footprint(id: string, spot: Spot): (number, number, number, number)
+	local w, d = 8, 7
+	if Config.isPrinter(id) then
+		w, d = 5, 4
+	elseif id == "presse" then
+		w, d = 17, 10
+	end
+	if spot[3] % 180 == 90 then
+		w, d = d, w
+	end
+	return spot[1], spot[2], w, d
+end
+
+-- Zones toujours libres : tapis roulant, entrée, table de dessin
+local RESERVED = { { 0, 0, 14, 48 }, { 0, -21.5, 22, 5 }, { -13, 17, 7, 5 } }
+
+function Config.canPlace(id: string, spot: Spot, base: number, layout: Layout, printers: number): boolean
+	local x, z, w, d = footprint(id, spot)
+	if math.abs(x) + w / 2 > Config.Bases[base + 1].half - 0.6 or math.abs(z) + d / 2 > 23.4 then
+		return false
+	end
+	local function hits(ox: number, oz: number, ow: number, od: number): boolean
+		return math.abs(x - ox) < (w + ow) / 2 - 0.01 and math.abs(z - oz) < (d + od) / 2 - 0.01
+	end
+	for _, zone in ipairs(RESERVED) do
+		if hits(zone[1], zone[2], zone[3], zone[4]) then
+			return false
+		end
+	end
+	for other in pairs(Config.Stations) do
+		if other ~= id and hits(footprint(other, Config.spotOf(layout, other, base))) then
+			return false
+		end
+	end
+	for i = 1, printers do
+		local other = "imp" .. i
+		if other ~= id and layout[other] and hits(footprint(other, layout[other])) then
+			return false
+		end
+	end
+	return true
 end
 
 -- Suspicion ajoutée par une vente. Des billets plus réalistes que nécessaire rassurent.
@@ -280,12 +457,20 @@ function Config.heatGain(buyer, levels: Levels, count: number): number
 	local trust = math.clamp(1 - surplus / 80, 0.35, 1)
 	local lawyer = 1 - Config.LAWYER * levels.avocat
 	local fill = math.clamp(count / Config.capacity(levels), 0.25, 1)
-	return buyer.heat * trust * lawyer * fill
+	return buyer.heat * trust * lawyer * fill * Config.lookout(levels)
 end
 
 function Config.effect(id: string, level: number): string
 	if id == "base" then
 		return `Matériel jusqu'au niveau {Config.Bases[level + 1].limit}`
+	elseif id == "imprimantes" then
+		return `+{math.round(level * Config.PRINTER_BONUS * 100)} % de vitesse`
+	elseif id == "imprimeurs" then
+		return `+{math.round(level * Config.WORKER_BONUS * 100)} % de vitesse`
+	elseif id == "magasinier" then
+		return if level > 0 then "Commande et range tout seul" else "Gère feuilles et encre"
+	elseif id == "guetteurs" then
+		return `-{math.round(level * Config.LOOKOUT * 100)} % de suspicion`
 	elseif id == "stockage" then
 		return `{Config.Capacity[level + 1]} billets max`
 	elseif id == "livreur" then
